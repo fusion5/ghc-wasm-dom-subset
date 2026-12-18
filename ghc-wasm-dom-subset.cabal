@@ -7,6 +7,8 @@ description:
   compiler.
   Source code copied from other libraries belongs to the respective authors and I did my best to 
   credit them.
+  It includes a GHC plugin that replaces foreign import definitions with runtime errors, for
+  compatibility with Haskell Language Server.
 
 author:        Dragos Ionita
 maintainer:    Dragos Ionita
