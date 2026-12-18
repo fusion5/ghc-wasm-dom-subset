@@ -1,0 +1,87 @@
+cabal-version: 3.12
+name:          ghc-wasm-dom-subset
+version:       0.1.0.0
+description:
+  The purpose of this library is to provide machinery to help ghc-wasm programs to 
+  interface with a subset of the underlying Javascript DOM and Javascript runtime 
+  compiler.
+  Source code copied from other libraries belongs to the respective authors and I did my best to 
+  credit them.
+
+author:        Dragos Ionita
+maintainer:    Dragos Ionita
+copyright:     2026 Dragos Ionita
+build-type:    Simple
+
+common shared-properties
+  default-language:   GHC2024
+  default-extensions:
+    CPP
+    DataKinds
+    DeriveFunctor
+    DeriveGeneric
+    GeneralizedNewtypeDeriving
+    ImportQualifiedPost
+    LambdaCase
+    MultilineStrings
+    NoImplicitPrelude
+    OverloadedStrings
+    QuasiQuotes
+    RecordWildCards
+    ScopedTypeVariables
+    StrictData
+    TemplateHaskell
+    TypeApplications
+
+  ghc-options:
+    -Werror -Wall -Wcompat -Widentities -Wincomplete-record-updates
+    -Wincomplete-uni-patterns -Wmissing-export-lists
+    -Wmissing-home-modules -Wno-orphans -Wpartial-fields
+    -Wredundant-constraints -Wunused-packages
+    -Wno-pattern-namespace-specifier -Wno-unrecognised-warning-flags
+    -Wwarn=deprecations
+
+  other-modules:
+    PackageInfo_ghc_wasm_dom_subset
+    Paths_ghc_wasm_dom_subset
+
+  autogen-modules:
+    PackageInfo_ghc_wasm_dom_subset
+    Paths_ghc_wasm_dom_subset
+
+library
+  import:          shared-properties
+  exposed-modules: Javascript.Imports
+  other-modules:
+    Javascript.Imports.Internal
+    Javascript.Imports.Internal.Array
+    Javascript.Imports.Internal.Event
+    Javascript.Imports.Internal.EventListener
+    Javascript.Imports.Internal.File
+    Javascript.Imports.Internal.HTMLCollection
+    Javascript.Imports.Internal.HTMLElement
+    Javascript.Imports.Internal.HTMLFormElement
+    Javascript.Imports.Internal.Object
+    Javascript.Imports.Internal.ReadableStream
+    Javascript.Imports.Internal.StreamReader
+    Javascript.Imports.Internal.StreamReaderResult
+    Javascript.Imports.Internal.Uint8Array
+
+library ghc-wasm-dom-subset-compat
+  import:          shared-properties
+  visibility:      public
+  exposed-modules:
+    GHC.Wasm
+    GHC.Wasm.FFI.Plugin
+
+  hs-source-dirs:  src-compat
+
+  if arch(wasm32)
+    cpp-options:        -DWASM
+    build-depends:      ghc-experimental
+    hs-source-dirs:     src-compat-wasm
+    reexported-modules: GHC.Wasm.Prim
+
+  else
+    other-modules:  GHC.Wasm.Prim
+    hs-source-dirs: src-compat-native
