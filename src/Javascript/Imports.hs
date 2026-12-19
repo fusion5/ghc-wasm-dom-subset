@@ -92,20 +92,6 @@ import GHC.Wasm
 import Javascript.Imports.Internal
 import Prelude
 
-{-
--- Naming scheme for getters: provide information in the name that's not available in the
--- type signature
---
--- jsGet<Thing><Javascript type?>
--- examples:
--- `jsGetChecked :: HTMLElement -> Bool' doesn't have a Javascript type because it's HTMLElement
--- which is already in the type.
---
--- `jsGetAttributeUint8Array :: Object -> Text -> IO (Maybe ByteString)` has a Javascript type
--- because it's important information: the JS value must be of type Uint8Array, otherwise it won't
--- work.
--}
-
 {- CR: Two issues with `localStore*` and `sessionStore*`:
    1. `B8.unpack` / `B8.pack` treats bytes as Latin-1 chars, which corrupts
       UTF-8 or arbitrary binary `ByteString` values across JS UTF-16 strings.
