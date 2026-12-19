@@ -26,6 +26,7 @@ module Javascript.Imports
     jsGetAttributeBase64String,
     jsGetAttributeString,
     jsGetAttributeArray,
+    jsSetAttributeArray,
     jsGetChecked,
     jsGetElementById,
     jsGetElementsByClass,
@@ -74,7 +75,6 @@ where
 
 -- This exposes higher-level javascript imports and other glue code without JS* types
 
-import Control.Monad (forM)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (ExceptT, runExceptT)
 import Data.Aeson qualified as Aeson
@@ -251,14 +251,6 @@ jsGetAttributeBase64String :: HTMLElement -> Text -> Maybe ByteString
 jsGetAttributeBase64String e attributeName = do
   raw <- encodeUtf8 <$> jsGetAttributeString e attributeName
   either (const Nothing) Just $ BAE.convertFromBase BAE.Base64 raw
-
-{- CR: Validate the field with `checkIfUint8Array` instead of calling
-   `jsCastToJSUint8Array` (which copies via `new Uint8Array(...)` and throws on
-   non-iterable JS values). -}
-jsGetAttributeArray :: Object -> Text -> IO (Maybe ByteString)
-jsGetAttributeArray object attributeName = do
-  uint8Array <- getField object (toJSString $ T.unpack attributeName)
-  forM uint8Array $ toByteString . jsCastToJSUint8Array
 
 -- Return Nothing if the element doesn't exist, otherwise return the truth value.
 jsGetBoolAttributeString :: HTMLElement -> Text -> Maybe Bool

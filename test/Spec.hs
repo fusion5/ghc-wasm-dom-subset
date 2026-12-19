@@ -171,6 +171,15 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       afterMutation <- jsGetFieldObject outerObject "nested"
       isJust afterMutation `shouldBe` True
 
+    it "reads and writes Uint8Array fields via jsSetAttributeArray and jsGetAttributeArray" $ do
+      containerValue <- aesonToJSValIO (Aeson.object ["notBytes" Aeson..= (5 :: Int)])
+      Just containerObject <- pure $ checkIfObject containerValue
+      jsGetAttributeArray containerObject "missing" `shouldReturn` Nothing
+      jsGetAttributeArray containerObject "notBytes" `shouldReturn` Nothing
+      let expectedBytes = BS.pack [10, 20, 30, 255]
+      jsSetAttributeArray containerObject "bytes" expectedBytes
+      jsGetAttributeArray containerObject "bytes" `shouldReturn` Just expectedBytes
+
   describe "Web Streams" $ do
     it "round-trips chunks through streamToJSStream and jsStreamToStream" $ do
       let chunks = ["chunk1-", "chunk2-", "chunk3"] :: [ByteString]
