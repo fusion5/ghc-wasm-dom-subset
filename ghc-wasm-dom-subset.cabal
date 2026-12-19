@@ -80,9 +80,8 @@ library
     , transformers
     , uuid-types
 
-  if !arch(wasm32)
-    ghc-options: -fplugin=GHC.Wasm.FFI.Plugin
-
+  -- if !arch(wasm32)
+  ghc-options:     -fplugin=GHC.Wasm.FFI.Plugin
   hs-source-dirs:  src
 
 library ghc-wasm-dom-subset-compat
