@@ -115,7 +115,9 @@ test-suite ghc-wasm-dom-subset-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
-  other-modules:  Spec
+  other-modules:
+    LeakSpec
+    Spec
   build-depends:
     , aeson
     , base

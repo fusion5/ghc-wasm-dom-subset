@@ -4,27 +4,23 @@ module Spec
 where
 
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
-import Control.Monad (forM_, replicateM_)
-import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (runExceptT, throwE)
 import Data.Aeson qualified as Aeson
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Either (isLeft)
-import Data.IORef (IORef, mkWeakIORef, newIORef, readIORef)
 import Data.Int (Int64)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import Data.UUID.Types qualified as UUID
-import Data.Word (Word16, Word8)
+import Data.Word (Word16)
 import GHC.Generics (Generic)
 import GHC.Wasm
 import Javascript.Imports
+import LeakSpec (leakSpec)
 import Prelude
 import Streaming.Prelude qualified as S
-import System.Mem (performMajorGC)
-import System.Mem.Weak (Weak, deRefWeak)
 import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
 import Test.QuickCheck (Arbitrary (..), Property, ioProperty, (===))
@@ -42,12 +38,6 @@ foreign import javascript unsafe "localStorage.clear(); sessionStorage.clear();"
 
 foreign import javascript unsafe "document.getElementById($1).dispatchEvent(new Event($2, { cancelable: true }))"
   dispatchEventById :: JSString -> JSString -> IO Bool
-
-foreign import javascript unsafe "window.__liveJSVals()"
-  getLiveJSVals :: IO Int
-
-foreign import javascript unsafe "window.__wasmMemoryBytes()"
-  getWasmMemoryBytes :: IO Int
 
 spec :: Spec
 spec = before_ (setBodyHTML "" >> clearStorage) $ do
@@ -236,93 +226,12 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       readAfterCancel <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
       readAfterCancel `shouldBe` Right []
 
-    it "does not leak JSVal handles across repeated stream completions, errors, and cancellations" $ do
-      runStreamLifecycleCycle
-      performMajorGC
-      performMajorGC
-      beforeHandles <- getLiveJSVals
-      replicateM_ 200 runStreamLifecycleCycle
-      performMajorGC
-      performMajorGC
-      afterHandles <- getLiveJSVals
-      (afterHandles - beforeHandles) `shouldSatisfy` (<= 20)
-
-    it "collects Haskell closures captured by streamToJSStream on completion, error, and cancellation" $ do
-      weakCompleted <- runStreamWithSentinel CompleteStream
-      weakErrored <- runStreamWithSentinel ErrorStream
-      weakCancelled <- runStreamWithSentinel CancelStream
-      performMajorGC
-      performMajorGC
-      completedRef <- deRefWeak weakCompleted
-      erroredRef <- deRefWeak weakErrored
-      cancelledRef <- deRefWeak weakCancelled
-      isNothing completedRef `shouldBe` True
-      isNothing erroredRef `shouldBe` True
-      isNothing cancelledRef `shouldBe` True
-
-    it "keeps WASM linear memory bounded across repeated large streams" $ do
-      let chunkSize = 256 * 1024
-      streamLargeChunk chunkSize 0
-      performMajorGC
-      beforeMemory <- getWasmMemoryBytes
-      forM_ ([1 .. 200] :: [Word8]) $ \byteValue -> do
-        streamLargeChunk chunkSize byteValue
-        performMajorGC
-      afterMemory <- getWasmMemoryBytes
-      (afterMemory - beforeMemory) `shouldSatisfy` (< 16 * 1024 * 1024)
+  leakSpec
 
   describe "GHC.Wasm JSON JSString encoding" $ do
     prop "round-trips Int values" $ roundTripJSON @Int
     prop "round-trips Text values" $ roundTripJSON @Text
     prop "round-trips structured JSON payloads" $ roundTripJSON @TestPayload
-
-data StreamLifecycle
-  = CompleteStream
-  | ErrorStream
-  | CancelStream
-
-runStreamLifecycleCycle :: IO ()
-runStreamLifecycleCycle = do
-  completedStream <- streamToJSStream (S.each (["a", "b"] :: [ByteString]))
-  _ <- runExceptT $ S.toList_ $ jsStreamToStream completedStream
-
-  erroredStream <- streamToJSStream $ do
-    S.yield ("partial" :: ByteString)
-    lift $ throwE $ StreamError "boom"
-  _ <- runExceptT $ S.toList_ $ jsStreamToStream erroredStream
-
-  cancelledStream <- streamToJSStream (S.each (["x", "y"] :: [ByteString]))
-  jsCancelStream cancelledStream
-
-runStreamWithSentinel :: StreamLifecycle -> IO (Weak (IORef ()))
-runStreamWithSentinel lifecycle = do
-  sentinel <- newIORef ()
-  weakSentinel <- mkWeakIORef sentinel (pure ())
-  let streamWithSentinel = case lifecycle of
-        CompleteStream -> do
-          liftIO $ readIORef sentinel
-          S.yield ("chunk" :: ByteString)
-        ErrorStream -> do
-          liftIO $ readIORef sentinel
-          lift $ throwE $ StreamError "boom"
-        CancelStream -> do
-          liftIO $ readIORef sentinel
-          S.yield ("chunk1" :: ByteString)
-          S.yield ("chunk2" :: ByteString)
-  readableStream <- streamToJSStream streamWithSentinel
-  case lifecycle of
-    CancelStream -> jsCancelStream readableStream
-    _ -> do
-      _ <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
-      pure ()
-  pure weakSentinel
-
-streamLargeChunk :: Int -> Word8 -> IO ()
-streamLargeChunk chunkSize byteValue = do
-  let payload = BS.replicate chunkSize byteValue
-  readableStream <- streamToJSStream (S.yield payload)
-  result <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
-  fmap (sum . map BS.length) result `shouldBe` Right chunkSize
 
 roundTripJSVal ::
   forall a.
