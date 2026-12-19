@@ -1,0 +1,21 @@
+cradle:
+  multi:
+    - path: "./src"
+      config:
+        cradle:
+          cabal:
+            component: "lib:ghc-wasm-dom-subset"
+    - path: "./src-compat"
+      config:
+        cradle:
+          cabal:
+            component: "ghc-wasm-dom-subset:lib:ghc-wasm-dom-subset-compat"
+    - path: "./src-compat-native"
+      config:
+        cradle:
+          cabal:
+            component: "ghc-wasm-dom-subset:lib:ghc-wasm-dom-subset-compat"
+    - path: "./src-compat-wasm"
+      config:
+        cradle:
+          none:
