@@ -5,10 +5,12 @@ where
 
 import Data.Word (Word32)
 import Javascript.Imports.Internal.HTMLElement
-import GHC.Wasm
+import Javascript.Imports.Internal.JSVal (ToJSVal (..))
+import Javascript.Imports.Internal.Object (Object (..))
 import Prelude
 
-newtype HTMLCollection = HTMLCollection {unwrapHTMLCollection :: JSVal}
+newtype HTMLCollection = HTMLCollection {htmlCollectionToObject :: Object}
+  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1.length"
   jsHTMLCollectionLength :: HTMLCollection -> IO Word32

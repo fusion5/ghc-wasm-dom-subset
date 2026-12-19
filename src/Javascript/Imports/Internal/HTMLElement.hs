@@ -9,10 +9,8 @@ import Javascript.Imports.Internal.Object
 import GHC.Wasm
 import Prelude
 
-newtype HTMLElement = HTMLElement {_unwrapElement :: JSVal}
-
-instance ToJSVal HTMLElement where
-  toJSVal (HTMLElement value) = pure value
+newtype HTMLElement = HTMLElement {jsHTMLElementToObject :: Object}
+  deriving (ToJSVal)
 
 instance FromJSVal HTMLElement where
   fromJSVal = mkHTMLElement
@@ -22,9 +20,11 @@ foreign import javascript unsafe "$1 instanceof HTMLElement"
 
 mkHTMLElement :: JSVal -> IO (Maybe HTMLElement)
 mkHTMLElement element = do
-  isElement element >>= \case
-    True -> pure $ Just $ HTMLElement element
-    False -> pure Nothing
+  isHtmlElement <- isElement element
+  pure $
+    if isHtmlElement
+      then Just $ HTMLElement $ Object element
+      else Nothing
 
 foreign import javascript unsafe "($1).addEventListener(($2), ($3))"
   jsHTMLElementAddEventListenerRaw :: HTMLElement -> JSString -> JSVal -> IO ()
@@ -50,10 +50,6 @@ foreign import javascript unsafe "($1).setAttribute($2, $3)"
 -- TODO: This should go into HTMLInputElement
 foreign import javascript unsafe "($1).checked"
   jsChecked :: HTMLElement -> IO JSVal
-
--- TODO: We should make Object the value wrapped by HTMLElement - "inheritance is composition"
-foreign import javascript unsafe "$1"
-  jsHTMLElementToObject :: HTMLElement -> Object
 
 foreign import javascript unsafe "($1).innerHTML = $2"
   jsHTMLElementInnerHTML :: HTMLElement -> JSString -> IO ()

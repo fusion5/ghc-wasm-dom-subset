@@ -13,21 +13,20 @@ import Data.Word (Word16, Word8)
 import Foreign.Ptr (Ptr)
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
+import Javascript.Imports.Internal.Object (Object (..))
 import Prelude
 
-newtype Crypto = Crypto {unwrapCrypto :: JSVal}
+newtype Crypto = Crypto {cryptoToObject :: Object}
+  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof Crypto"
   jsIsCrypto :: JSVal -> Bool
-
-instance ToJSVal Crypto where
-  toJSVal = pure . unwrapCrypto
 
 instance FromJSVal Crypto where
   fromJSVal value =
     pure $
       if jsIsCrypto value
-        then Just (Crypto value)
+        then Just $ Crypto $ Object value
         else Nothing
 
 foreign import javascript unsafe "globalThis.crypto"

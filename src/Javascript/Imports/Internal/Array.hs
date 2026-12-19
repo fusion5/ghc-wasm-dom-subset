@@ -5,33 +5,32 @@ where
 
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
+import Javascript.Imports.Internal.Object (Object (..))
 import Prelude
 
-newtype Array = Array {unwrapArray :: JSVal}
+newtype Array = Array {arrayToObject :: Object}
+  deriving (ToJSVal)
 
 foreign import javascript unsafe "Array.isArray($1)"
   jsIsArray :: JSVal -> Bool
-
-instance ToJSVal Array where
-  toJSVal = pure . unwrapArray
 
 instance FromJSVal Array where
   fromJSVal value =
     pure $
       if jsIsArray value
-        then Just (Array value)
+        then Just $ Array $ Object value
         else Nothing
 
 instance (ToJSVal a) => ToJSVal [a] where
   toJSVal elements = do
     javascriptValues <- mapM toJSVal elements
-    unwrapArray <$> listToJSArray javascriptValues
+    listToJSArray javascriptValues >>= toJSVal
 
 instance (FromJSVal a) => FromJSVal [a] where
   fromJSVal value =
     if jsIsArray value
       then do
-        elements <- jsArrayToList (Array value)
+        elements <- jsArrayToList (Array (Object value))
         sequence <$> mapM fromJSVal elements
       else pure Nothing
 

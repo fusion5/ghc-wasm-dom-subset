@@ -13,21 +13,20 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
+import Javascript.Imports.Internal.Object (Object (..))
 import Prelude
 
-newtype Storage = Storage {unwrapStorage :: JSVal}
+newtype Storage = Storage {storageToObject :: Object}
+  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof Storage"
   jsIsStorage :: JSVal -> Bool
-
-instance ToJSVal Storage where
-  toJSVal = pure . unwrapStorage
 
 instance FromJSVal Storage where
   fromJSVal value =
     pure $
       if jsIsStorage value
-        then Just (Storage value)
+        then Just $ Storage $ Object value
         else Nothing
 
 foreign import javascript unsafe "window.localStorage"

@@ -10,18 +10,17 @@ import Data.Word (Word8)
 import Foreign.Ptr (Ptr, castPtr)
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
+import Javascript.Imports.Internal.Object (Object (..))
 import Prelude
 
-newtype JSUint8Array = JSUint8Array {unwrapUint8Array :: JSVal}
-
-instance ToJSVal JSUint8Array where
-  toJSVal = pure . unwrapUint8Array
+newtype JSUint8Array = JSUint8Array {uint8ArrayToObject :: Object}
+  deriving (ToJSVal)
 
 instance FromJSVal JSUint8Array where
   fromJSVal = pure . checkIfUint8Array
 
 instance ToJSVal ByteString where
-  toJSVal bytes = unwrapUint8Array <$> mkJSUint8Array bytes
+  toJSVal bytes = mkJSUint8Array bytes >>= toJSVal
 
 instance FromJSVal ByteString where
   fromJSVal value = traverse toByteString (checkIfUint8Array value)
@@ -46,7 +45,7 @@ foreign import javascript unsafe "$1 instanceof Uint8Array"
 checkIfUint8Array :: JSVal -> Maybe JSUint8Array
 checkIfUint8Array jsValue =
   if jsIsUint8Array jsValue
-    then Just $ JSUint8Array jsValue
+    then Just $ JSUint8Array $ Object jsValue
     else Nothing
 
 toByteString :: JSUint8Array -> IO ByteString

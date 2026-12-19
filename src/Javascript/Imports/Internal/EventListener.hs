@@ -10,6 +10,7 @@ where
 import Data.IORef (IORef, atomicModifyIORef', newIORef)
 import GHC.Wasm
 import Javascript.Imports.Internal.Event (Event (..))
+import Javascript.Imports.Internal.Object (Object (..))
 import Prelude
 
 data EventListener = EventListener

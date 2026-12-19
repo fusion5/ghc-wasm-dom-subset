@@ -19,6 +19,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
+import Javascript.Imports.Internal.Object (Object (..))
 import Javascript.Imports.Internal.StreamReader
   ( StreamReader (..),
     jsReaderRead,
@@ -35,21 +36,17 @@ import Streaming.Prelude (Of, Stream, next, yield)
 newtype StreamError = StreamError Text
   deriving (Show, Eq)
 
-newtype ReadableStream = ReadableStream
-  { unwrapReadableStream :: JSVal
-  }
+newtype ReadableStream = ReadableStream {readableStreamToObject :: Object}
+  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof ReadableStream"
   jsIsReadableStream :: JSVal -> Bool
-
-instance ToJSVal ReadableStream where
-  toJSVal = pure . unwrapReadableStream
 
 instance FromJSVal ReadableStream where
   fromJSVal value =
     pure $
       if jsIsReadableStream value
-        then Just (ReadableStream value)
+        then Just $ ReadableStream $ Object value
         else Nothing
 
 foreign import javascript unsafe "new ReadableStream({ pull: $1, cancel: $2 })"

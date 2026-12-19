@@ -10,21 +10,20 @@ import Data.Text qualified as T
 import GHC.Wasm
 import Javascript.Imports.Internal.HTMLElement (HTMLElement, mkHTMLElement)
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
+import Javascript.Imports.Internal.Object (Object (..))
 import Prelude
 
-newtype Document = Document {unwrapDocument :: JSVal}
+newtype Document = Document {documentToObject :: Object}
+  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof Document"
   jsIsDocument :: JSVal -> Bool
-
-instance ToJSVal Document where
-  toJSVal = pure . unwrapDocument
 
 instance FromJSVal Document where
   fromJSVal value =
     pure $
       if jsIsDocument value
-        then Just (Document value)
+        then Just $ Document $ Object value
         else Nothing
 
 foreign import javascript unsafe "document"
