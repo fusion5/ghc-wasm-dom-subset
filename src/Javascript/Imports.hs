@@ -15,7 +15,6 @@ module Javascript.Imports
     htmlFormElement,
     jsHTMLFormElementSubmit,
     getRandomBytes,
-    getRandomBytesArray,
     jsArrayToList,
     jsAwait,
     jsDocument,
@@ -88,7 +87,6 @@ import Data.ByteString.Char8 qualified as B8
 import Data.ByteString.Internal qualified as BSI
 import Data.ByteString.Unsafe qualified as BSU
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
-import Data.String (IsString (..))
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (encodeUtf8)
@@ -115,12 +113,6 @@ newtype StreamError = StreamError Text
 -- because it's important information: the JS value must be of type Uint8Array, otherwise it won't
 -- work.
 -}
-
-{- CR: Orphan instance — move to `GHC.Wasm` (or `GHC.Wasm.Prim`) so `-Wno-orphans`
-   is not required and downstream consumers don't depend on importing this module
-   for `IsString JSString`. -}
-instance IsString JSString where
-  fromString = toJSString
 
 toByteString :: JSUint8Array -> IO ByteString
 toByteString jsArrayBuffer = do
@@ -183,14 +175,10 @@ sessionStoreGet key = do
 sessionStoreRemove :: Text -> IO ()
 sessionStoreRemove = jsSessionStoreRemove . toJSString . T.unpack
 
-{- CR: `getRandomBytes` and `getRandomBytesArray` are identical duplicates —
-   remove one. Also chunk requests into <= 65536-byte slices since
+{- CR: chunk requests into <= 65536-byte slices since
    `crypto.getRandomValues` throws `QuotaExceededError` above 65536 bytes. -}
 getRandomBytes :: (BA.ByteArray a) => Int -> IO a
 getRandomBytes size = BA.create size $ \ptr -> jsGetRandom ptr size
-
-getRandomBytesArray :: (BA.ByteArray a) => Int -> IO a
-getRandomBytesArray size = BA.create size $ \ptr -> jsGetRandom ptr size
 
 {- CR: `jsStreamToStream` never releases the reader lock (`reader.releaseLock()`)
    on completion/exception, and never catches `JSException` into `ExceptT

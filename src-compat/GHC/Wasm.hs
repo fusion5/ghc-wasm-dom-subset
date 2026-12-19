@@ -8,15 +8,17 @@ where
 
 import Data.Aeson qualified as Aeson
 import Data.Either.Extra
-import GHC.Wasm.Prim as Export
-import Prelude
+import Data.String (IsString (..))
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Lazy qualified as TL
 import Data.Text.Lazy.Encoding qualified as TLE
+import GHC.Wasm.Prim as Export
+import Prelude
 
-{- CR: Move `instance IsString JSString` from `Javascript.Imports` into this
-   module (or `GHC.Wasm.Prim`) so it is not an orphan instance. -}
+instance IsString JSString where
+  fromString = toJSString
+
 unwrapJSString :: JSString -> JSVal
 unwrapJSString (JSString val) = val
 
