@@ -18,6 +18,9 @@ import Foreign.Ptr (Ptr)
 import GHC.Wasm
 import Prelude
 
+{- CR: `jsDecodeUtf8` and `jsEncodeUtf8Into` allocate a fresh `TextDecoder` /
+`TextEncoder` instance on every call. Both objects are stateless for non-streaming
+decode/encode, so reusing shared instances avoids unnecessary per-call allocations. -}
 foreign import javascript unsafe "(new TextDecoder('utf-8', {fatal: false})).decode(new Uint8Array(__exports.memory.buffer, $1, $2))"
   jsDecodeUtf8 :: Ptr CChar -> Int -> IO JSString
 

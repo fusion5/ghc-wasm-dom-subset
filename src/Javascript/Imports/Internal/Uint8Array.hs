@@ -28,6 +28,8 @@ instance FromJSVal ByteString where
 foreign import javascript unsafe "$1.length"
   jsUint8ArrayLength :: JSUint8Array -> IO Int
 
+{- CR: `jsCloneJSUint8Array` is unused anywhere in the project (hidden by the
+module self-export). -}
 foreign import javascript unsafe "new Uint8Array($1)"
   jsCloneJSUint8Array :: JSUint8Array -> IO JSUint8Array
 
@@ -50,12 +52,18 @@ checkIfUint8Array jsValue =
 
 toByteString :: JSUint8Array -> IO ByteString
 toByteString javascriptUint8Array = do
+  {- CR: This comment is misleading — `jsCopyUint8ArrayToRTS` is an `unsafe`
+  (synchronous) FFI call, so WASM cannot re-enter or resize `memory.buffer`
+  during `.set(...)`. -}
   -- It might be more correct to use a stable pointer to avoid an edge case in which the pointer
   -- becomes invalid, since this is not an atomic operation across the js/wasm boundary, and
   -- wasm might resize its memory.buffer making this an operation with unknown consequences
   size <- jsUint8ArrayLength javascriptUint8Array
   BSI.create size $ jsCopyUint8ArrayToRTS javascriptUint8Array
 
+{- CR: Asymmetric naming between the two conversion directions: `mkJSUint8Array`
+vs `toByteString` (compare `fromByteString`/`toByteString` or
+`byteStringToJSUint8Array`/`jsUint8ArrayToByteString`). -}
 mkJSUint8Array :: ByteString -> IO JSUint8Array
 mkJSUint8Array bytes =
   BSU.unsafeUseAsCStringLen bytes $ \(bufferPointer, size) ->

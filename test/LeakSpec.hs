@@ -37,6 +37,9 @@ leakSpec = describe "Web Streams memory leaks" $ do
     performMajorGC
     performMajorGC
     afterHandles <- getLiveJSVals
+    {- CR: Worth adding a brief comment explaining why a tolerance of 20 (rather
+    than 0) is allowed here (e.g., pending JS finalizers / GC nondeterminism),
+    so future readers don't wonder if it's masking a small leak. -}
     (afterHandles - beforeHandles) `shouldSatisfy` (<= 20)
 
   it "collects Haskell closures captured by streamToJSStream on completion, error, and cancellation" $ do

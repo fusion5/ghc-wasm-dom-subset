@@ -30,6 +30,9 @@ foreign import javascript unsafe "{}"
 foreign import javascript unsafe "$1 !== null && (typeof $1 === 'object')"
   jsIsObject :: JSVal -> Bool
 
+{- CR: Module placement asymmetry: `jsIsUndefined` lives here in `Internal.Object`,
+while `jsIsNull` lives in `Internal.hs`. Both belong together (e.g. in `Internal.Primitives`
+or `Internal.JSVal` / `Internal.hs`). -}
 foreign import javascript unsafe "$1 === undefined"
   jsIsUndefined :: JSVal -> Bool
 

@@ -9,6 +9,8 @@ import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
 import Prelude
 
+{- CR: Upcast accessor `htmlFormElement` drops the `ToHTMLElement` suffix,
+which is asymmetric with `<type>ToObject` used across the other wrapper types. -}
 newtype HTMLFormElement = HTMLFormElement {htmlFormElement :: HTMLElement}
   deriving (ToJSVal)
 

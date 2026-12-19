@@ -15,6 +15,10 @@ newtype HTMLCollection = HTMLCollection {htmlCollectionToObject :: Object}
 foreign import javascript unsafe "$1.length"
   jsHTMLCollectionLength :: HTMLCollection -> IO Word32
 
+{- CR: `HTMLCollection.item()` returns `Element | null` (for instance, an `<svg>`
+element with a matching class is an `SVGElement`, not an `HTMLElement`), so typing
+this FFI import directly as `IO HTMLElement` breaks the `HTMLElement` newtype
+invariant. Consider returning `IO JSVal` and filtering via `fromJSVal @HTMLElement`. -}
 foreign import javascript unsafe "$1.item($2)"
   jsHTMLCollectionItem :: HTMLCollection -> Word32 -> IO HTMLElement
 

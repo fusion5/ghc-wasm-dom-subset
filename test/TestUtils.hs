@@ -15,6 +15,8 @@ shouldBeJust Nothing = do
   expectationFailure "Expected a Just value, but got Nothing"
   error "unreachable"
 
+{- CR: `shouldBeRight`, `shouldBeLeft'`, and `shouldBeLeft` are unused anywhere
+in the test suite. -}
 shouldBeRight :: (HasCallStack, Show a) => Either a b -> IO b
 shouldBeRight (Right extractedValue) = pure extractedValue
 shouldBeRight (Left value) = do

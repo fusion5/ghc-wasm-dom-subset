@@ -1,3 +1,7 @@
+{- CR: Using a self-export (`module Javascript.Imports.Internal.Array`) here
+(and in several other `Internal.*` modules) leaks raw FFI helpers and hides
+unused bindings from `-Wunused-top-binds`. Explicit export lists like those in
+`Crypto`, `Document`, and `Storage` are cleaner and more consistent. -}
 module Javascript.Imports.Internal.Array
   ( module Javascript.Imports.Internal.Array,
   )
@@ -34,6 +38,7 @@ instance (FromJSVal a) => FromJSVal [a] where
         sequence <$> mapM fromJSVal elements
       else pure Nothing
 
+{- CR: `jsToArray` is unused anywhere in the project. -}
 foreign import javascript unsafe "Array.from($1)"
   jsToArray :: JSVal -> IO Array
 

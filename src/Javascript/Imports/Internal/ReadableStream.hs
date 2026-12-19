@@ -65,6 +65,8 @@ jsCancelStream readableStream = do
   () <- jsCancelStreamRaw readableStream
   pure ()
 
+{- CR: Consider writing `safe` explicitly (as `EventListener.hs` does) so it is
+obvious to readers that these callbacks are async and may await Promises. -}
 foreign import javascript "wrapper"
   mkCallback :: (JSVal -> IO ()) -> IO JSVal
 
@@ -77,6 +79,10 @@ foreign import javascript unsafe "$1.close()"
 foreign import javascript unsafe "$1.error($2)"
   jsError :: JSVal -> JSVal -> IO ()
 
+{- CR: If a consumer stops consuming this stream early (e.g. `S.take 1`) or
+throws an exception while consuming, `jsReaderReleaseLock` is never called and
+the underlying `ReadableStream` remains permanently locked. Document that the
+stream must be drained to completion, or manage the reader lock with a bracket/finalizer. -}
 jsStreamToStream :: ReadableStream -> Stream (Of ByteString) (ExceptT StreamError IO) ()
 jsStreamToStream readableStream =
   liftIO (try @JSException $ jsReadableStreamReader readableStream)
@@ -143,6 +149,10 @@ streamToJSStream initialStream = do
       mkJSUint8Array chunk >>= jsEnqueue controller
       writeIORef streamRef nextStream
 
+    {- CR: If `jsError controller ...` itself throws (e.g., the stream was
+    cancelled or closed concurrently while `stepStream` was awaiting),
+    `releaseStreamCallbacks` will be skipped and the JSFFI callbacks will leak.
+    Using `finally` ensures callbacks are always freed. -}
     handleUnexpectedException ::
       IORef (Stream (Of ByteString) (ExceptT StreamError IO) ()) ->
       IORef (Maybe [JSVal]) ->
@@ -153,5 +163,8 @@ streamToJSStream initialStream = do
       jsError controller $ mkJSErrorValue $ StreamError $ T.pack $ show exception
       releaseStreamCallbacks streamRef callbacksRef
 
+    {- CR: Using `show` passes `"StreamError \"...\""` as a plain JS string
+    rather than an `Error` instance (or the unwrapped `Text` message), which
+    also double-wraps the error when caught back in `jsStreamToStream`. -}
     mkJSErrorValue :: StreamError -> JSVal
     mkJSErrorValue = unwrapJSString . toJSString . show

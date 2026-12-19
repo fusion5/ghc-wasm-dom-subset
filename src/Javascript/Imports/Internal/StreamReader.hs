@@ -11,6 +11,8 @@ import Prelude
 newtype StreamReader = StreamReader {streamReaderToObject :: Object}
   deriving (ToJSVal)
 
+{- CR: Outdated comment — this module no longer casts the result to `Uint8Array`;
+`StreamReaderResult` returns `JSVal` and `ReadableStream` checks it via `fromJSVal`. -}
 -- https://developer.mozilla.org/en-US/docs/Web/API/ReadableStreamDefaultReader
 -- Because we use this with fetch(), cast the result to Uint8Array,
 -- although that's not the case in general.
@@ -20,6 +22,8 @@ foreign import javascript safe "await $1.read()"
 foreign import javascript unsafe "$1.releaseLock()"
   jsReaderReleaseLock :: StreamReader -> IO ()
 
+{- CR: `jsReaderCancelRaw` and `jsReaderCancel` are unused anywhere in the project
+(hidden from `-Wunused-top-binds` by the module self-export). -}
 foreign import javascript safe "await $1.cancel()"
   jsReaderCancelRaw :: StreamReader -> IO ()
 

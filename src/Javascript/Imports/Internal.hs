@@ -1,4 +1,6 @@
 {-# LANGUAGE InterruptibleFFI #-}
+{- CR: `MultilineStrings` is already in `default-extensions` in the `.cabal` file
+and is unused in this module. -}
 {-# LANGUAGE MultilineStrings #-}
 
 module Javascript.Imports.Internal
@@ -39,6 +41,10 @@ import Prelude
 foreign import javascript unsafe "return null;"
   jsNull :: JSVal
 
+{- CR: `jsIsNull`, `jsWait`, and `jsWord64ToVal` are unused anywhere in the project
+and aren't exported from `Javascript.Imports`. Because this module re-exports
+everything via `module Javascript.Imports.Internal`, GHC's `-Wunused-top-binds`
+doesn't catch them. -}
 foreign import javascript unsafe "$1 === null"
   jsIsNull :: JSVal -> Bool
 
@@ -54,6 +60,9 @@ foreign import javascript interruptible "return await $1;"
 foreign import javascript unsafe "$1"
   jsWord64ToVal :: Word64 -> IO JSVal
 
+{- CR: `jsJSONParse` and `jsGetElementsByClassName` feel out of place here;
+they belong in `Javascript.Imports.Internal.JSON` and `Javascript.Imports.Internal.HTMLElement`
+respectively. -}
 foreign import javascript unsafe "JSON.parse($1)"
   jsJSONParse :: JSString -> IO JSVal
 

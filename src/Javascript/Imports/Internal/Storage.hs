@@ -47,6 +47,10 @@ foreign import javascript unsafe "($1).removeItem($2)"
 foreign import javascript unsafe "($1).clear()"
   jsStorageClear :: Storage -> IO ()
 
+{- CR: `jsIsStorageString` and the manual check in `storageGet` duplicate
+`jsIsString` and `FromJSVal Text` from `Javascript.Imports.Internal.Primitives`.
+`storageGet` can simply be `jsStorageGetItem storage (toJSString $ T.unpack key) >>= fromJSVal`
+(matching `jsGetAttributeString`). -}
 foreign import javascript unsafe "typeof $1 === 'string'"
   jsIsStorageString :: JSVal -> Bool
 

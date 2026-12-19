@@ -9,12 +9,17 @@ import Javascript.Imports.Internal.Object
 import GHC.Wasm
 import Prelude
 
+{- CR: Field accessor `jsHTMLElementToObject` uses a `js` prefix, unlike every
+other wrapper type's `<type>ToObject` (`documentToObject`, `eventToObject`, etc.). -}
 newtype HTMLElement = HTMLElement {jsHTMLElementToObject :: Object}
   deriving (ToJSVal)
 
 instance FromJSVal HTMLElement where
   fromJSVal = mkHTMLElement
 
+{- CR: Unlike every other wrapper module (which defines a pure `jsIs<Type> :: JSVal -> Bool`
+and implements `FromJSVal` directly), this uses `IO Bool`, a different naming convention
+(`isElement`), and a redundant `mkHTMLElement` alias. -}
 foreign import javascript unsafe "$1 instanceof HTMLElement"
   isElement :: JSVal -> IO Bool
 
@@ -44,9 +49,13 @@ jsHTMLElementRemoveEventListener element eventName listener =
 foreign import javascript unsafe "($1).getAttribute($2)"
   jsGetHTMLElementAttribute :: HTMLElement -> JSString -> IO JSVal
 
+{- CR: DOM `Element.setAttribute` always takes a string value; typing the third
+argument as `JSString` instead of `JSVal` is safer and avoids `unwrapJSString` at call sites. -}
 foreign import javascript unsafe "($1).setAttribute($2, $3)"
   jsSetHTMLElementAttribute :: HTMLElement -> JSString -> JSVal -> IO ()
 
+{- CR: Name reads like a getter rather than a setter (e.g. `jsSetHTMLElementInnerHTML`),
+and there is no corresponding getter (`jsGetHTMLElementInnerHTML`). -}
 jsHTMLElementInnerHTML :: HTMLElement -> JSString -> IO ()
 jsHTMLElementInnerHTML element html =
   jsSetField (jsHTMLElementToObject element) "innerHTML" (unwrapJSString html)

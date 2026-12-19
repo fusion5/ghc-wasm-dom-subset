@@ -120,6 +120,8 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       jsGetChecked checkedBox `shouldReturn` True
       jsGetChecked uncheckedBox `shouldReturn` False
 
+    {- CR: Only tests the valid base64 happy path; consider also testing invalid
+    base64 input and a missing attribute (both should return `Nothing`). -}
     it "decodes base64 attributes" $ do
       -- "hello" in base64 is "aGVsbG8="
       setBodyHTML "<div id='el' data-b64='aGVsbG8='></div>"
@@ -256,6 +258,8 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       secondRead <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
       secondRead `shouldBe` Right []
 
+    {- CR: Only checks `isLeft result` without verifying that the `"boom"` error
+    message is preserved (which would also catch unintended double-wrapping). -}
     it "propagates stream errors into Left StreamError instead of throwing" $ do
       let failingStream = do
             S.yield ("partial" :: ByteString)

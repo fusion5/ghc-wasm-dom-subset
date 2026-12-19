@@ -16,9 +16,15 @@ foreign import javascript unsafe "typeof $1 === 'string'"
 foreign import javascript unsafe "typeof $1 === 'boolean'"
   jsIsBoolean :: JSVal -> Bool
 
+{- CR: `jsToBoolean` is unused anywhere in the project (hidden from
+`-Wunused-top-binds` by the module self-export). -}
 foreign import javascript unsafe "Boolean($1)"
   jsToBoolean :: JSVal -> Bool
 
+{- CR: Naming is inconsistent with `jsToInt`/`jsToInt64`/`jsToDouble` (likely
+because `jsToBoolean` was taken above). Also, these identity coercions on
+immutable JS primitives (`jsValToBool`, `jsToInt`, `jsToInt64`, `jsToDouble`)
+don't need `IO`. -}
 foreign import javascript unsafe "$1"
   jsValToBool :: JSVal -> IO Bool
 
@@ -28,6 +34,9 @@ foreign import javascript unsafe "Boolean($1)"
 foreign import javascript unsafe "$1"
   jsFromInt :: Int -> IO JSVal
 
+{- CR: Worth adding a brief comment noting that `Int` is 32-bit on `wasm32`,
+since readers on 64-bit native GHC may wonder why `FromJSVal Int` checks the
+32-bit signed range. -}
 foreign import javascript unsafe "typeof $1 === 'number' && Number.isInteger($1) && $1 >= -2147483648 && $1 <= 2147483647"
   jsIsInt32 :: JSVal -> Bool
 
