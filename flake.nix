@@ -63,11 +63,11 @@
             set -euo pipefail
             CABAL_TARGET="''${1:-test:ghc-wasm-dom-subset-test}"
 
-            ${cabal}/bin/wasm-cabal build "$CABAL_TARGET"
+            ${cabal}/bin/wasm-cabal build --enable-tests "$CABAL_TARGET"
             if [ -f ./cabal.wasm.project ]; then
-                WASM_FILE=$(wasm32-wasi-cabal list-bin --project-file=./cabal.wasm.project -v0 "$CABAL_TARGET")
+                WASM_FILE=$(wasm32-wasi-cabal list-bin --enable-tests --project-file=./cabal.wasm.project -v0 "$CABAL_TARGET")
             else
-                WASM_FILE=$(wasm32-wasi-cabal list-bin -v0 "$CABAL_TARGET")
+                WASM_FILE=$(wasm32-wasi-cabal list-bin --enable-tests -v0 "$CABAL_TARGET")
             fi
 
             JSFFI_FILE="$(dirname "$WASM_FILE")/ghc_wasm_jsffi.js"
@@ -85,7 +85,9 @@
         };
         wasmGhcWithPackages =
           builtins.head (wasm.ghc.shellFor {
-            packages = _: [wasm.domSubset];
+            packages = _: [
+              (pkgsSystem.haskell.lib.overrideCabal wasm.domSubset (_: {doCheck = true;}))
+            ];
           }).nativeBuildInputs;
       in {
         packages = {

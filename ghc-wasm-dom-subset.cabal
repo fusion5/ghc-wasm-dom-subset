@@ -121,9 +121,12 @@ test-suite ghc-wasm-dom-subset-test
     , aeson
     , base
     , bytestring
+    , generic-arbitrary
     , ghc-wasm-dom-subset
     , ghc-wasm-dom-subset:ghc-wasm-dom-subset-compat
     , hspec
+    , QuickCheck
+    , quickcheck-instances
     , streaming
     , text
     , transformers

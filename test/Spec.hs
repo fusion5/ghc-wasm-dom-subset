@@ -11,11 +11,16 @@ import Data.ByteString qualified as BS
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import Data.UUID.Types qualified as UUID
+import GHC.Generics (Generic)
 import GHC.Wasm
 import Javascript.Imports
 import Prelude
 import Streaming.Prelude qualified as S
 import Test.Hspec
+import Test.Hspec.QuickCheck (prop)
+import Test.QuickCheck (Arbitrary (..), (===))
+import Test.QuickCheck.Arbitrary.Generic (genericArbitrary, genericShrink)
+import Test.QuickCheck.Instances.Text ()
 
 -- Test-only DOM fixture helpers
 
@@ -151,8 +156,8 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
     it "parses Aeson values into JS objects" $ do
       jsObj <- aesonToJSValIO (Aeson.object ["greeting" Aeson..= ("hi" :: Text)])
-      prop <- jsProperty jsObj "greeting"
-      jsValToString prop `shouldBe` "hi"
+      property <- jsProperty jsObj "greeting"
+      jsValToString property `shouldBe` "hi"
 
   describe "Web Streams" $ do
     it "round-trips chunks through streamToJSStream and jsStreamToStream" $ do
@@ -160,3 +165,29 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       jsStream <- streamToJSStream (S.each chunks)
       res <- runExceptT $ S.toList_ $ jsStreamToStream jsStream
       fmap BS.concat res `shouldBe` Right "chunk1-chunk2-chunk3"
+
+  describe "GHC.Wasm JSON JSString encoding" $ do
+    prop "round-trips Int values" $ \(x :: Int) ->
+      decodeJSString (encodeJSString x) === Right x
+
+    prop "round-trips Text values" $ \(t :: Text) ->
+      decodeJSString (encodeJSString t) === Right t
+
+    prop "round-trips structured JSON payloads" $ \(payload :: TestPayload) ->
+      decodeJSString (encodeJSString payload) === Right payload
+
+data TestPayload = TestPayload
+  { tpInt :: Int,
+    tpBool :: Bool,
+    tpText :: Text,
+    tpList :: [Maybe Int]
+  }
+  deriving (Eq, Show, Generic)
+
+instance Aeson.ToJSON TestPayload
+
+instance Aeson.FromJSON TestPayload
+
+instance Arbitrary TestPayload where
+  arbitrary = genericArbitrary
+  shrink = genericShrink
