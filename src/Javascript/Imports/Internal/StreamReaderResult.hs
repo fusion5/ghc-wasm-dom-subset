@@ -9,6 +9,10 @@ import Prelude
 
 newtype StreamReaderResult = StreamReaderResult JSVal
 
+{- CR: `$1.done` and `$1.value` are synchronous property reads; marking them
+   `safe` incurs unnecessary Promise/async overhead on every stream chunk.
+   Change both to `unsafe`, and consider validating `$1.value` with
+   `checkIfUint8Array` (or returning `JSVal` and decoding at the call site). -}
 foreign import javascript safe "$1.done"
   jsStreamReaderResultDone :: StreamReaderResult -> IO Bool
 

@@ -56,28 +56,14 @@ foreign import javascript unsafe "Boolean($1)"
 foreign import javascript unsafe "$1 === null"
   jsIsNull :: JSVal -> Bool
 
-foreign import javascript safe "{ console.log(JSON.stringify($1, null, 2)); }"
+foreign import javascript unsafe "{ console.log(JSON.stringify($1, null, 2)); }"
   jsLog :: JSVal -> IO ()
-
--- The javascript hash function is used because the wasm one is slower
-foreign import javascript safe "__to_ghc.hash($1, $2, $3, $4)"
-  jsHash :: Int -> Int -> JSUint8Array -> JSUint8Array -> IO JSUint8Array
 
 foreign import javascript safe "new Promise(resolve => setTimeout(resolve, 1000))"
   jsWait :: IO ()
 
-foreign import javascript unsafe "($1).length"
-  jsArrayLength :: JSVal -> IO Int
-
-foreign import javascript "($1)[$2]"
-  jsArrayAt :: JSVal -> Int -> IO JSVal
-
-foreign import javascript "[]"
-  jsEmptyArray :: IO JSVal
-
-foreign import javascript "$1.push($2)"
-  jsPush :: JSVal -> JSVal -> IO ()
-
+{- CR: `crypto.getRandomValues` throws `QuotaExceededError` if `size > 65536`.
+   Chunk requests in `getRandomBytes` into slices of at most 65536 bytes. -}
 foreign import javascript unsafe "crypto.getRandomValues(new Uint8Array(__exports.memory.buffer, $1, $2))"
   jsGetRandom :: Ptr Word8 -> Int -> IO ()
 
@@ -99,6 +85,11 @@ foreign import javascript unsafe "localStorage.getItem($1)"
 foreign import javascript unsafe "localStorage.removeItem($1)"
   jsLocalStoreRemove :: JSString -> IO ()
 
+{- CR: Unparenthesized object literals (`{ "first": $1, ... }`, `{ "Left": $1 }`,
+   `{ "Right": $1 }`) can be parsed as JS block statements with labels rather
+   than object expressions depending on wrapper codegen; wrap them in
+   parentheses `({ ... })` or `return { ... };`. Also, `jsPair`/`jsLeftObject`/
+   `jsRightObject` are app-specific JSON shapes rather than DOM primitives. -}
 foreign import javascript unsafe "{ \"first\": $1, \"second\": $2 }"
   jsPair :: JSVal -> JSVal -> IO JSVal
 

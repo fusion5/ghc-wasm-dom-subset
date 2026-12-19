@@ -30,6 +30,11 @@ mkWeakJSVal ::
 toJSString :: String -> JSString
 -}
 
+{- CR: Stub out the remaining `GHC.Wasm.Prim` API (`freeJSVal`, `mkWeakJSVal`,
+   `WouldBlockException`, and `newtype JSException = JSException JSVal` with
+   `Show`/`Exception` instances). Without `freeJSVal` and `Exception JSException`
+   here, `src/` cannot free JS callback wrappers or catch JS exceptions while
+   staying compatible with native builds / HLS. -}
 data JSVal = JSVal
 
 newtype JSString = JSString JSVal

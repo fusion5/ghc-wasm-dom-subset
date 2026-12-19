@@ -1,13 +1,13 @@
 module Javascript.Imports
-  ( JSUint8Array (..),
-    FileStream (..),
+  ( JSUint8Array,
     StreamError (..),
-    ReadableStream (..),
-    File (..),
+    ReadableStream,
+    File,
     HTMLElement,
     HTMLFormElement,
     Object,
     Event,
+    Array,
     aesonToJSValIO,
     aesonToJSValString,
     checkIfObject,
@@ -16,7 +16,6 @@ module Javascript.Imports
     jsHTMLFormElementSubmit,
     getRandomBytes,
     getRandomBytesArray,
-    hash,
     jsArrayToList,
     jsAwait,
     jsDocument,
@@ -68,6 +67,14 @@ module Javascript.Imports
   )
 where
 
+{- CR: Architectural decomposition: this single module currently mixes DOM
+   manipulation, Web Storage (`localStorage`/`sessionStorage`), Web Streams,
+   Web Crypto, Aeson/JSON interop, and app-specific glue (`hash`,
+   `jsLeftObject`/`jsRightObject`/`jsPair`, `logErrorAndReturnNull`).
+   Splitting into focused public modules (`Javascript.DOM.*`,
+   `Javascript.Streams`, `Javascript.Storage`, `Javascript.Crypto`,
+   `Javascript.JSON`) with `Javascript.Imports` optionally re-exporting them
+   will make the API clearer and easier to evolve. -}
 -- This exposes higher-level javascript imports and other glue code without JS* types
 
 import Control.Monad (forM)
@@ -95,8 +102,6 @@ import Streaming.Prelude hiding (elem, map, mapMaybe, show, take)
 newtype StreamError = StreamError Text
   deriving (Show, Eq)
 
-newtype FileStream = FileStream (Stream (Of ByteString) (ExceptT StreamError IO) ())
-
 {-
 -- Naming scheme for getters: provide information in the name that's not available in the
 -- type signature
@@ -111,6 +116,9 @@ newtype FileStream = FileStream (Stream (Of ByteString) (ExceptT StreamError IO)
 -- work.
 -}
 
+{- CR: Orphan instance — move to `GHC.Wasm` (or `GHC.Wasm.Prim`) so `-Wno-orphans`
+   is not required and downstream consumers don't depend on importing this module
+   for `IsString JSString`. -}
 instance IsString JSString where
   fromString = toJSString
 
@@ -127,24 +135,13 @@ mkJSUint8Array bs =
   BSU.unsafeUseAsCStringLen bs $ \(ptr, size) ->
     jsCopyRTSToUint8Array (castPtr ptr) size
 
-jsArrayToList :: JSVal -> IO [JSVal]
-jsArrayToList jsArr = do
-  size <- jsArrayLength jsArr
-  -- FIXME: fails for size=0!
-  Prelude.mapM (jsArrayAt jsArr) [0 .. size - 1]
-
-listToJSArray :: [JSVal] -> IO JSVal
-listToJSArray xs = do
-  arr <- jsEmptyArray
-  Prelude.mapM_ (jsPush arr) xs
-  pure arr
-
-hash :: Int -> Int -> ByteString -> ByteString -> IO ByteString
-hash nTimes size cleartext salt = do
-  cleartextJS <- mkJSUint8Array cleartext
-  saltJS <- mkJSUint8Array salt
-  jsHash nTimes size cleartextJS saltJS >>= toByteString
-
+{- CR: Two issues with `localStore*` and `sessionStore*`:
+   1. `B8.unpack` / `B8.pack` treats bytes as Latin-1 chars, which corrupts
+      UTF-8 or arbitrary binary `ByteString` values across JS UTF-16 strings.
+      Prefer `Text` (or Base64-encoded `ByteString`).
+   2. `localStore*` and `sessionStore*` are duplicated; unify them behind a
+      `Storage` newtype (`localStorage` / `sessionStorage`) with `storageGet`,
+      `storageSet`, `storageRemove`. -}
 localStoreSet :: Text -> ByteString -> IO ()
 localStoreSet key value =
   jsLocalStoreSet (toJSString $ T.unpack key) (toJSString (B8.unpack value))
@@ -186,12 +183,19 @@ sessionStoreGet key = do
 sessionStoreRemove :: Text -> IO ()
 sessionStoreRemove = jsSessionStoreRemove . toJSString . T.unpack
 
+{- CR: `getRandomBytes` and `getRandomBytesArray` are identical duplicates —
+   remove one. Also chunk requests into <= 65536-byte slices since
+   `crypto.getRandomValues` throws `QuotaExceededError` above 65536 bytes. -}
 getRandomBytes :: (BA.ByteArray a) => Int -> IO a
 getRandomBytes size = BA.create size $ \ptr -> jsGetRandom ptr size
 
 getRandomBytesArray :: (BA.ByteArray a) => Int -> IO a
 getRandomBytesArray size = BA.create size $ \ptr -> jsGetRandom ptr size
 
+{- CR: `jsStreamToStream` never releases the reader lock (`reader.releaseLock()`)
+   on completion/exception, and never catches `JSException` into `ExceptT
+   StreamError IO` (so a rejected `reader.read()` escapes as an unhandled
+   exception rather than `Left (StreamError ...)`). -}
 jsStreamToStream :: ReadableStream -> Stream (Of ByteString) (ExceptT StreamError IO) ()
 jsStreamToStream jsReadableStream =
   liftIO (jsReadableStreamReader jsReadableStream) >>= go
@@ -213,6 +217,10 @@ randomUUID = do
     Nothing -> error "the impossible happened, javascript generated an invalid UUID"
     Just uuid -> pure uuid
 
+{- CR: Memory leak: `jsStart`, `jsPull`, and `jsCancel` are JSFFI `"wrapper"`
+   callbacks that retain Haskell closures (and the `IORef`) forever unless
+   explicitly freed with `freeJSVal` (e.g. on `jsClose`, `jsError`, and inside
+   `cancelCallback`). -}
 streamToJSStream :: Stream (Of ByteString) (ExceptT StreamError IO) () -> IO ReadableStream
 streamToJSStream initialStream = do
   st <- newIORef initialStream
@@ -252,6 +260,11 @@ jsGetElementsByClass :: HTMLElement -> Text -> IO [HTMLElement]
 jsGetElementsByClass element className =
   htmlCollectionToList =<< jsGetElementsByClassName element (toJSString $ T.unpack className)
 
+{- CR: All of these DOM/Object getters (`jsGetAttributeString`,
+   `jsGetUUIDAttributeASCIIString`, `jsGetAttributeBase64String`,
+   `jsGetBoolAttributeString`, `jsGetChecked`) read mutable DOM state without
+   `IO`, breaking referential transparency. Once the underlying FFI imports
+   return `IO`, lift these into `IO` as well. -}
 jsGetAttributeString :: HTMLElement -> Text -> Maybe Text
 jsGetAttributeString e attributeName =
   jsValToTextMaybe $ jsGetHTMLElementAttribute e (toJSString $ T.unpack attributeName)
@@ -269,6 +282,9 @@ jsGetAttributeBase64String e attributeName = do
   raw <- encodeUtf8 <$> jsGetAttributeString e attributeName
   either (const Nothing) Just $ BAE.convertFromBase BAE.Base64 raw
 
+{- CR: Validate the field with `checkIfUint8Array` instead of calling
+   `jsCastToJSUint8Array` (which copies via `new Uint8Array(...)` and throws on
+   non-iterable JS values). -}
 jsGetAttributeArray :: Object -> Text -> IO (Maybe ByteString)
 jsGetAttributeArray o attributeName =
   forM uint8Array $ toByteString . jsCastToJSUint8Array

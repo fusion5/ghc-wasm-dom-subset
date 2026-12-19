@@ -9,6 +9,10 @@ import Prelude
 -- A value that satisfies jsIsObject
 newtype Object = Object JSVal
 
+{- CR: `jsGetField`, `getField`, and `jsGetFieldObject` read properties from a
+   mutable JS `Object` (mutated by `jsSetField`), so they should live in `IO`
+   to preserve referential transparency and prevent GHC from hoisting/caching
+   reads across mutations. -}
 foreign import javascript unsafe "$1[$2]"
   jsGetField :: Object -> JSString -> JSVal
 
