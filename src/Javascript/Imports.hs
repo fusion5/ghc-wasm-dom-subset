@@ -192,9 +192,9 @@ getRandomBytes size = BA.create size $ \ptr -> jsGetRandom ptr size
 getRandomBytesArray :: (BA.ByteArray a) => Int -> IO a
 getRandomBytesArray size = BA.create size $ \ptr -> jsGetRandom ptr size
 
-jsStreamToStream :: ReadableStream -> FileStream
+jsStreamToStream :: ReadableStream -> Stream (Of ByteString) (ExceptT StreamError IO) ()
 jsStreamToStream jsReadableStream =
-  FileStream $ liftIO (jsReadableStreamReader jsReadableStream) >>= go
+  liftIO (jsReadableStreamReader jsReadableStream) >>= go
   where
     go jsReader = do
       result <- liftIO $ jsReaderRead jsReader
@@ -213,8 +213,8 @@ randomUUID = do
     Nothing -> error "the impossible happened, javascript generated an invalid UUID"
     Just uuid -> pure uuid
 
-streamToJSStream :: FileStream -> IO ReadableStream
-streamToJSStream (FileStream initialStream) = do
+streamToJSStream :: Stream (Of ByteString) (ExceptT StreamError IO) () -> IO ReadableStream
+streamToJSStream initialStream = do
   st <- newIORef initialStream
   jsStart <- mkCallback startCallback
   jsPull <- mkCallback $ pullCallback st
