@@ -9,10 +9,6 @@ import Javascript.Imports.Internal.Object
 import GHC.Wasm
 import Prelude
 
-{- CR: Consider modeling the DOM inheritance hierarchy with a `ToJSVal` /
-   `Coercible`-based class (e.g. `IsEventTarget`, `IsNode`, `IsObject`) instead
-   of ad-hoc coercions like `jsHTMLElementToObject` and inconsistent `unwrap*`
-   field names across `Internal` modules. -}
 newtype HTMLElement = HTMLElement {_unwrapElement :: JSVal}
 
 instance ToJSVal HTMLElement where
