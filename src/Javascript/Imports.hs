@@ -297,8 +297,8 @@ jsGetChecked e =
 
 -- This parses the Aeson value into a js object
 aesonToJSValIO :: (Aeson.ToJSON a) => a -> IO JSVal
-aesonToJSValIO = jsJSONParse . encodeJSString
+aesonToJSValIO value = encodeJSString value >>= jsJSONParse
 
 -- This leaves the Aeson value as a hard-coded Javascript string
-aesonToJSValString :: (Aeson.ToJSON a) => a -> JSVal
-aesonToJSValString = unwrapJSString . encodeJSString
+aesonToJSValString :: (Aeson.ToJSON a) => a -> IO JSVal
+aesonToJSValString value = unwrapJSString <$> encodeJSString value

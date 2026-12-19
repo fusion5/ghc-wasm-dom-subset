@@ -85,18 +85,28 @@ library
 
   hs-source-dirs:  src
 
+library ghc-wasm-dom-subset-plugin
+  import:          shared-properties
+  exposed-modules: GHC.Wasm.FFI.Plugin
+  build-depends:
+    , base
+    , ghc
+
+  if arch(wasm32)
+    hs-source-dirs: src-plugin-wasm
+
+  else
+    hs-source-dirs: src-plugin-native
+
 library ghc-wasm-dom-subset-compat
   import:          shared-properties
   visibility:      public
-  exposed-modules:
-    GHC.Wasm
-    GHC.Wasm.FFI.Plugin
-
+  exposed-modules: GHC.Wasm
   build-depends:
     , aeson
     , base
+    , bytestring
     , extra
-    , ghc
     , text
 
   hs-source-dirs:  src-compat
@@ -104,12 +114,14 @@ library ghc-wasm-dom-subset-compat
   if arch(wasm32)
     cpp-options:        -DWASM
     build-depends:      ghc-experimental
-    hs-source-dirs:     src-compat-wasm
     reexported-modules: GHC.Wasm.Prim
 
   else
-    other-modules:  GHC.Wasm.Prim
-    hs-source-dirs: src-compat-native
+    other-modules:      GHC.Wasm.Prim
+    reexported-modules: GHC.Wasm.FFI.Plugin
+    build-depends:      ghc-wasm-dom-subset:ghc-wasm-dom-subset-plugin
+    hs-source-dirs:     src-compat-native
+    ghc-options:        -fplugin=GHC.Wasm.FFI.Plugin
 
 test-suite ghc-wasm-dom-subset-test
   import:         shared-properties
@@ -140,4 +152,3 @@ test-suite ghc-wasm-dom-subset-test
 
   else
     ghc-options: -fplugin=GHC.Wasm.FFI.Plugin
-

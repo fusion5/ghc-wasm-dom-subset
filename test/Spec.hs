@@ -18,7 +18,7 @@ import Prelude
 import Streaming.Prelude qualified as S
 import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
-import Test.QuickCheck (Arbitrary (..), (===))
+import Test.QuickCheck (Arbitrary (..), ioProperty, (===))
 import Test.QuickCheck.Arbitrary.Generic (genericArbitrary, genericShrink)
 import Test.QuickCheck.Instances.Text ()
 
@@ -167,14 +167,20 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       fmap BS.concat res `shouldBe` Right "chunk1-chunk2-chunk3"
 
   describe "GHC.Wasm JSON JSString encoding" $ do
-    prop "round-trips Int values" $ \(x :: Int) ->
-      decodeJSString (encodeJSString x) === Right x
+    prop "round-trips Int values" $ \(integer :: Int) -> ioProperty $ do
+      encoded <- encodeJSString integer
+      decoded <- decodeJSString encoded
+      pure $ decoded === Right integer
 
-    prop "round-trips Text values" $ \(t :: Text) ->
-      decodeJSString (encodeJSString t) === Right t
+    prop "round-trips Text values" $ \(text :: Text) -> ioProperty $ do
+      encoded <- encodeJSString text
+      decoded <- decodeJSString encoded
+      pure $ decoded === Right text
 
-    prop "round-trips structured JSON payloads" $ \(payload :: TestPayload) ->
-      decodeJSString (encodeJSString payload) === Right payload
+    prop "round-trips structured JSON payloads" $ \(payload :: TestPayload) -> ioProperty $ do
+      encoded <- encodeJSString payload
+      decoded <- decodeJSString encoded
+      pure $ decoded === Right payload
 
 data TestPayload = TestPayload
   { tpInt :: Int,
