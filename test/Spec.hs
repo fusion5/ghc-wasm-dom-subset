@@ -20,6 +20,7 @@ import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
 import Test.QuickCheck (Arbitrary (..), ioProperty, (===))
 import Test.QuickCheck.Arbitrary.Generic (genericArbitrary, genericShrink)
+import Test.QuickCheck.Instances.ByteString ()
 import Test.QuickCheck.Instances.Text ()
 
 -- Test-only DOM fixture helpers
@@ -134,10 +135,11 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       takeMVar fired `shouldReturn` True
 
   describe "Binary, Crypto, Arrays, and JSON" $ do
-    it "round-trips ByteString through JSUint8Array" $ do
-      let bytes = BS.pack [0, 1, 2, 127, 128, 255]
-      arr <- mkJSUint8Array bytes
-      toByteString arr `shouldReturn` bytes
+    prop "round-trips arbitrary ByteStrings through JSUint8Array" $
+      \bytes  -> ioProperty $ do
+        uint8Array <- mkJSUint8Array bytes
+        roundTripped <- toByteString uint8Array
+        pure $ roundTripped === bytes
 
     it "generates random bytes of requested length" $ do
       bytes :: ByteString <- getRandomBytes 32

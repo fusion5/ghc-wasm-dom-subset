@@ -3,8 +3,11 @@ module Javascript.Imports.Internal.Uint8Array
   )
 where
 
+import Data.ByteString (ByteString)
+import Data.ByteString.Internal qualified as BSI
+import Data.ByteString.Unsafe qualified as BSU
 import Data.Word (Word8)
-import Foreign.Ptr (Ptr)
+import Foreign.Ptr (Ptr, castPtr)
 import GHC.Wasm
 import Prelude
 
@@ -38,3 +41,16 @@ checkIfUint8Array jsValue =
   if jsIsUint8Array jsValue
     then Just $ JSUint8Array jsValue
     else Nothing
+
+toByteString :: JSUint8Array -> IO ByteString
+toByteString javascriptUint8Array = do
+  -- It might be more correct to use a stable pointer to avoid an edge case in which the pointer
+  -- becomes invalid, since this is not an atomic operation across the js/wasm boundary, and
+  -- wasm might resize its memory.buffer making this an operation with unknown consequences
+  size <- jsUint8ArrayLength javascriptUint8Array
+  BSI.create size $ jsCopyUint8ArrayToRTS javascriptUint8Array
+
+mkJSUint8Array :: ByteString -> IO JSUint8Array
+mkJSUint8Array bytes =
+  BSU.unsafeUseAsCStringLen bytes $ \(bufferPointer, size) ->
+    jsCopyRTSToUint8Array (castPtr bufferPointer) size

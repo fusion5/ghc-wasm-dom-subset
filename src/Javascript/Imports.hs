@@ -82,14 +82,11 @@ import Data.ByteArray qualified as BA
 import Data.ByteArray.Encoding qualified as BAE
 import Data.ByteString (ByteString)
 import Data.ByteString.Char8 qualified as B8
-import Data.ByteString.Internal qualified as BSI
-import Data.ByteString.Unsafe qualified as BSU
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (encodeUtf8)
 import Data.UUID.Types qualified as UUID
-import Foreign.Ptr (castPtr)
 import GHC.Wasm
 import Javascript.Imports.Internal
 import Prelude
@@ -111,19 +108,6 @@ newtype StreamError = StreamError Text
 -- because it's important information: the JS value must be of type Uint8Array, otherwise it won't
 -- work.
 -}
-
-toByteString :: JSUint8Array -> IO ByteString
-toByteString jsArrayBuffer = do
-  -- It might be more correct to use a stable pointer to avoid an edge case in which the pointer
-  -- becomes invalid, since this is not an atomic operation across the js/wasm boundary, and
-  -- wasm might resize its memory.buffer making this an operation with unknown consequences
-  size <- jsUint8ArrayLength jsArrayBuffer
-  BSI.create size $ jsCopyUint8ArrayToRTS jsArrayBuffer
-
-mkJSUint8Array :: ByteString -> IO JSUint8Array
-mkJSUint8Array bs =
-  BSU.unsafeUseAsCStringLen bs $ \(ptr, size) ->
-    jsCopyRTSToUint8Array (castPtr ptr) size
 
 {- CR: Two issues with `localStore*` and `sessionStore*`:
    1. `B8.unpack` / `B8.pack` treats bytes as Latin-1 chars, which corrupts
