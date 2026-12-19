@@ -48,9 +48,6 @@ foreign import javascript unsafe "return null;"
 foreign import javascript unsafe "typeof $1 === 'string'"
   jsIsString :: JSVal -> Bool
 
-foreign import javascript unsafe "String($1)"
-  jsToString :: JSVal -> JSString
-
 foreign import javascript unsafe "typeof $1 === 'boolean'"
   jsIsBoolean :: JSVal -> Bool
 
@@ -87,15 +84,6 @@ foreign import javascript unsafe "localStorage.getItem($1)"
 foreign import javascript unsafe "localStorage.removeItem($1)"
   jsLocalStoreRemove :: JSString -> IO ()
 
-foreign import javascript unsafe "$1[$2]"
-  jsProperty :: JSVal -> JSString -> IO JSVal
-
-foreign import javascript unsafe "$1[$2]"
-  jsIntProperty :: JSVal -> JSString -> IO Int
-
-foreign import javascript unsafe "BigInt($1[$2])"
-  jsInt64Property :: JSVal -> JSString -> IO Int64
-
 foreign import javascript unsafe "$1"
   jsValToBool :: JSVal -> IO Bool
 
@@ -113,10 +101,6 @@ foreign import javascript unsafe "JSON.parse($1)"
 
 foreign import javascript unsafe "($1).getElementsByClassName($2)"
   jsGetElementsByClassName :: HTMLElement -> JSString -> IO HTMLCollection
-
-checkNotNull :: JSVal -> Maybe JSVal
-checkNotNull jsValue =
-  if jsIsNull jsValue then Nothing else Just jsValue
 
 foreign import javascript unsafe "Boolean($1)"
   jsFromBool :: Bool -> IO JSVal

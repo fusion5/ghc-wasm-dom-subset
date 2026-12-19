@@ -76,42 +76,41 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
   describe "Attributes and properties" $ do
     it "reads string attributes and returns Nothing when absent" $ do
       setBodyHTML "<div id='el' data-name='hello'></div>"
-      doc <- jsDocument
-      Just el <- jsGetElementById doc "el"
-      jsGetAttributeString el "data-name" `shouldBe` Just ("hello" :: Text)
-      jsGetAttributeString el "data-missing" `shouldBe` Nothing
+      document <- jsDocument
+      Just element <- jsGetElementById document "el"
+      jsGetAttributeString element "data-name" `shouldReturn` Just ("hello" :: Text)
+      jsGetAttributeString element "data-missing" `shouldReturn` Nothing
 
     it "reads and writes boolean string attributes" $ do
       setBodyHTML "<div id='el' data-flag='true'></div>"
-      doc <- jsDocument
-      Just el1 <- jsGetElementById doc "el"
-      jsGetBoolAttributeString el1 "data-flag" `shouldBe` Just True
-      jsSetBoolAttributeString el1 "data-flag" False
-      Just el2 <- jsGetElementById doc "el"
-      jsGetBoolAttributeString el2 "data-flag" `shouldBe` Just False
-      jsGetBoolAttributeString el2 "data-missing" `shouldBe` Nothing
+      document <- jsDocument
+      Just element <- jsGetElementById document "el"
+      jsGetBoolAttributeString element "data-flag" `shouldReturn` Just True
+      jsSetBoolAttributeString element "data-flag" False
+      jsGetBoolAttributeString element "data-flag" `shouldReturn` Just False
+      jsGetBoolAttributeString element "data-missing" `shouldReturn` Nothing
 
     it "reads checkbox checked state" $ do
       setBodyHTML "<input id='cb1' type='checkbox' checked /><input id='cb2' type='checkbox' />"
-      doc <- jsDocument
-      Just cb1 <- jsGetElementById doc "cb1"
-      Just cb2 <- jsGetElementById doc "cb2"
-      jsGetChecked cb1 `shouldBe` True
-      jsGetChecked cb2 `shouldBe` False
+      document <- jsDocument
+      Just checkedBox <- jsGetElementById document "cb1"
+      Just uncheckedBox <- jsGetElementById document "cb2"
+      jsGetChecked checkedBox `shouldReturn` True
+      jsGetChecked uncheckedBox `shouldReturn` False
 
     it "decodes base64 attributes" $ do
       -- "hello" in base64 is "aGVsbG8="
       setBodyHTML "<div id='el' data-b64='aGVsbG8='></div>"
-      doc <- jsDocument
-      Just el <- jsGetElementById doc "el"
-      jsGetAttributeBase64String el "data-b64" `shouldBe` Just ("hello" :: ByteString)
+      document <- jsDocument
+      Just element <- jsGetElementById document "el"
+      jsGetAttributeBase64String element "data-b64" `shouldReturn` Just ("hello" :: ByteString)
 
     it "parses UUID attributes" $ do
       let expected = UUID.fromString "550e8400-e29b-41d4-a716-446655440000"
       setBodyHTML "<div id='el' data-id='550e8400-e29b-41d4-a716-446655440000'></div>"
-      doc <- jsDocument
-      Just el <- jsGetElementById doc "el"
-      jsGetUUIDAttributeASCIIString el "data-id" `shouldBe` expected
+      document <- jsDocument
+      Just element <- jsGetElementById document "el"
+      jsGetUUIDAttributeASCIIString element "data-id" `shouldReturn` expected
 
   describe "Web Storage" $ do
     it "sets, gets, and removes localStorage entries" $ do
@@ -160,15 +159,14 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       u1 `shouldNotBe` u2
 
     it "round-trips JS arrays" $ do
-      let vals = [unwrapJSString "a", unwrapJSString "b", unwrapJSString "c"]
-      jsArr <- listToJSArray vals
-      out <- jsArrayToList jsArr
-      map jsValToString out `shouldBe` ["a", "b", "c"]
+      let values = ["a", "b", "c"] :: [Text]
+      javascriptArray <- toJSVal values
+      fromJSVal @[Text] javascriptArray `shouldReturn` Just values
 
     it "parses Aeson values into JS objects" $ do
-      jsObj <- aesonToJSValIO (Aeson.object ["greeting" Aeson..= ("hi" :: Text)])
-      property <- jsProperty jsObj "greeting"
-      jsValToString property `shouldBe` "hi"
+      rawObject <- aesonToJSValIO (Aeson.object ["greeting" Aeson..= ("hi" :: Text)])
+      Just object <- fromJSVal @Object rawObject
+      getObjectField @Text object "greeting" `shouldReturn` Just "hi"
 
     it "reads updated object fields across mutations" $ do
       outerObject <- jsEmptyObject

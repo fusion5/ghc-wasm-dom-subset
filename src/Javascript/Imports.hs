@@ -10,17 +10,14 @@ module Javascript.Imports
     Array,
     aesonToJSValIO,
     aesonToJSValString,
-    checkIfObject,
     checkIfHTMLFormElement,
     decodeJSString,
     encodeJSString,
     htmlFormElement,
     jsHTMLFormElementSubmit,
     getRandomBytes,
-    jsArrayToList,
     jsAwait,
     jsDocument,
-    jsEmptyArray,
     jsEventPreventDefault,
     jsFileStream,
     ToJSVal (..),
@@ -38,18 +35,11 @@ module Javascript.Imports
     jsHTMLElementAddEventListener,
     jsHTMLElementToObject,
     jsHTMLElementInnerHTML,
-    jsInt64Property,
     jsJSONParse,
     jsPointer,
-    jsProperty,
-    jsPush,
     jsStreamToStream,
     jsToPointer,
-    jsToString,
-    jsValToString,
     jsLog,
-    jsSetField,
-    listToJSArray,
     localStoreGet,
     localStoreRemove,
     localStoreSet,
@@ -105,26 +95,11 @@ localStoreSet key value =
 
 localStoreGet :: Text -> IO (Maybe ByteString)
 localStoreGet key = do
-  jsVal <- jsLocalStoreGet (toJSString $ T.unpack key)
-  if jsIsString jsVal
-    then pure $ Just $ B8.pack $ jsValToString jsVal
-    else pure Nothing
-
-jsValToJSString :: JSVal -> Maybe JSString
-jsValToJSString jsValue =
-  if jsIsString jsValue
-    then Just $ JSString jsValue
-    else Nothing
-
-jsValToTextMaybe :: JSVal -> Maybe Text
-jsValToTextMaybe = fmap (T.pack . fromJSString) . jsValToJSString
+  maybeText <- jsLocalStoreGet (toJSString $ T.unpack key) >>= fromJSVal @Text
+  pure $ fmap (B8.pack . T.unpack) maybeText
 
 localStoreRemove :: Text -> IO ()
 localStoreRemove = jsLocalStoreRemove . toJSString . T.unpack
-
--- Casts the JSVal to a String constructor. deprecated, use the safer jsValToJSString
-jsValToString :: JSVal -> String
-jsValToString = fromJSString . jsToString
 
 sessionStoreSet :: Text -> ByteString -> IO ()
 sessionStoreSet key value =
@@ -132,10 +107,8 @@ sessionStoreSet key value =
 
 sessionStoreGet :: Text -> IO (Maybe ByteString)
 sessionStoreGet key = do
-  jsVal <- jsSessionStoreGet (toJSString $ T.unpack key)
-  if jsIsString jsVal
-    then pure $ Just $ B8.pack $ jsValToString jsVal
-    else pure Nothing
+  maybeText <- jsSessionStoreGet (toJSString $ T.unpack key) >>= fromJSVal @Text
+  pure $ fmap (B8.pack . T.unpack) maybeText
 
 sessionStoreRemove :: Text -> IO ()
 sessionStoreRemove = jsSessionStoreRemove . toJSString . T.unpack
@@ -166,47 +139,38 @@ jsGetElementsByClass :: HTMLElement -> Text -> IO [HTMLElement]
 jsGetElementsByClass element className =
   htmlCollectionToList =<< jsGetElementsByClassName element (toJSString $ T.unpack className)
 
-{- CR: All of these DOM/Object getters (`jsGetAttributeString`,
-   `jsGetUUIDAttributeASCIIString`, `jsGetAttributeBase64String`,
-   `jsGetBoolAttributeString`, `jsGetChecked`) read mutable DOM state without
-   `IO`, breaking referential transparency. Once the underlying FFI imports
-   return `IO`, lift these into `IO` as well. -}
-jsGetAttributeString :: HTMLElement -> Text -> Maybe Text
-jsGetAttributeString e attributeName =
-  jsValToTextMaybe $ jsGetHTMLElementAttribute e (toJSString $ T.unpack attributeName)
+jsGetAttributeString :: HTMLElement -> Text -> IO (Maybe Text)
+jsGetAttributeString element attributeName =
+  jsGetHTMLElementAttribute element (toJSString $ T.unpack attributeName) >>= fromJSVal
 
-jsGetUUIDAttributeASCIIString :: HTMLElement -> Text -> Maybe UUID.UUID
-jsGetUUIDAttributeASCIIString e attributeName = do
-  bs <-
-    B8.pack
-      . fromJSString
-      <$> jsValToJSString (jsGetHTMLElementAttribute e (toJSString $ T.unpack attributeName))
-  UUID.fromASCIIBytes bs
+jsGetUUIDAttributeASCIIString :: HTMLElement -> Text -> IO (Maybe UUID.UUID)
+jsGetUUIDAttributeASCIIString element attributeName =
+  (>>= UUID.fromText) <$> jsGetAttributeString element attributeName
 
-jsGetAttributeBase64String :: HTMLElement -> Text -> Maybe ByteString
-jsGetAttributeBase64String e attributeName = do
-  raw <- encodeUtf8 <$> jsGetAttributeString e attributeName
-  either (const Nothing) Just $ BAE.convertFromBase BAE.Base64 raw
+jsGetAttributeBase64String :: HTMLElement -> Text -> IO (Maybe ByteString)
+jsGetAttributeBase64String element attributeName = do
+  maybeAttribute <- jsGetAttributeString element attributeName
+  pure $ maybeAttribute >>= decodeBase64
+  where
+    decodeBase64 text =
+      either (const Nothing) Just $ BAE.convertFromBase BAE.Base64 $ encodeUtf8 text
 
 -- Return Nothing if the element doesn't exist, otherwise return the truth value.
-jsGetBoolAttributeString :: HTMLElement -> Text -> Maybe Bool
-jsGetBoolAttributeString e attributeName = fmap ((==) "true" . jsValToString) notNullValue
-  where
-    notNullValue =
-      checkNotNull $ jsGetHTMLElementAttribute e (toJSString $ T.unpack attributeName)
+jsGetBoolAttributeString :: HTMLElement -> Text -> IO (Maybe Bool)
+jsGetBoolAttributeString element attributeName =
+  fmap (== "true") <$> jsGetAttributeString element attributeName
 
 jsSetBoolAttributeString :: HTMLElement -> Text -> Bool -> IO ()
-jsSetBoolAttributeString e attributeName truth = do
-  jsSetHTMLElementAttribute e (toJSString $ T.unpack attributeName) (unwrapJSString $ getVal truth)
+jsSetBoolAttributeString element attributeName truth =
+  jsSetHTMLElementAttribute element (toJSString $ T.unpack attributeName) (unwrapJSString $ boolToJSString truth)
   where
-    getVal True = "true"
-    getVal False = "false"
+    boolToJSString True = "true"
+    boolToJSString False = "false"
 
-jsGetChecked :: HTMLElement -> Bool
-jsGetChecked e =
-  jsIsBoolean isChecked && jsToBoolean isChecked
-  where
-    isChecked = jsChecked e
+jsGetChecked :: HTMLElement -> IO Bool
+jsGetChecked element = do
+  checkedValue <- jsChecked element
+  pure $ jsIsBoolean checkedValue && jsToBoolean checkedValue
 
 -- This parses the Aeson value into a js object
 aesonToJSValIO :: (Aeson.ToJSON a) => a -> IO JSVal
