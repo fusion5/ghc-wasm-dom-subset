@@ -41,7 +41,6 @@ module Javascript.Imports
     jsToPointer,
     jsToString,
     jsValToString,
-    -- For debugging:
     jsLog,
     jsSetField,
     listToJSArray,

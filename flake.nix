@@ -83,6 +83,10 @@
           domSubset = ghc.callCabal2nix "ghc-wasm-dom-subset" (pkgsSystem.lib.cleanSource ./.) {};
           ghc = pkgsSystem.haskell.packages.ghc914;
         };
+        wasmGhcWithPackages =
+          builtins.head (wasm.ghc.shellFor {
+            packages = _: [wasm.domSubset];
+          }).nativeBuildInputs;
       in {
         packages = {
           default = native.domSubset;
@@ -112,9 +116,16 @@
           nativeBuildInputs = with native.ghc; [
             pkgsSystem.cabal-install
             pkgsSystem.pkg-config
+            pkgsSystem.nodejs
+            pkgsSystem.wasmtime
             haskell-language-server
             implicit-hie
             cabal-fmt
+            wasmGhcWithPackages
+            wasm.pkgs.cabal-install
+            wasm.cabal
+            wasm.postLink
+            wasm.test
           ];
           buildInputs = [native.domSubset];
         };
