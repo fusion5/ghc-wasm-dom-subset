@@ -18,6 +18,7 @@ import Javascript.Imports.Internal.File as Exports
 import Javascript.Imports.Internal.HTMLCollection as Exports
 import Javascript.Imports.Internal.HTMLElement as Exports
 import Javascript.Imports.Internal.HTMLFormElement as Exports
+import Javascript.Imports.Internal.JSON as Exports
 import Javascript.Imports.Internal.Object as Exports
 import Javascript.Imports.Internal.ReadableStream as Exports
 import Javascript.Imports.Internal.StreamReader as Exports

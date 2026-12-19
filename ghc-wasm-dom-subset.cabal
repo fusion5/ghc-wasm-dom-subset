@@ -63,6 +63,7 @@ library
     Javascript.Imports.Internal.HTMLCollection
     Javascript.Imports.Internal.HTMLElement
     Javascript.Imports.Internal.HTMLFormElement
+    Javascript.Imports.Internal.JSON
     Javascript.Imports.Internal.Object
     Javascript.Imports.Internal.ReadableStream
     Javascript.Imports.Internal.StreamReader
@@ -85,43 +86,28 @@ library
 
   hs-source-dirs:  src
 
-library ghc-wasm-dom-subset-plugin
-  import:          shared-properties
-  exposed-modules: GHC.Wasm.FFI.Plugin
-  build-depends:
-    , base
-    , ghc
-
-  if arch(wasm32)
-    hs-source-dirs: src-plugin-wasm
-
-  else
-    hs-source-dirs: src-plugin-native
-
 library ghc-wasm-dom-subset-compat
   import:          shared-properties
   visibility:      public
-  exposed-modules: GHC.Wasm
+  exposed-modules:
+    GHC.Wasm
+    GHC.Wasm.FFI.Plugin
+
   build-depends:
-    , aeson
     , base
-    , bytestring
-    , extra
-    , text
+    , ghc
 
   hs-source-dirs:  src-compat
 
   if arch(wasm32)
     cpp-options:        -DWASM
     build-depends:      ghc-experimental
+    hs-source-dirs:     src-compat-wasm
     reexported-modules: GHC.Wasm.Prim
 
   else
-    other-modules:      GHC.Wasm.Prim
-    reexported-modules: GHC.Wasm.FFI.Plugin
-    build-depends:      ghc-wasm-dom-subset:ghc-wasm-dom-subset-plugin
-    hs-source-dirs:     src-compat-native
-    ghc-options:        -fplugin=GHC.Wasm.FFI.Plugin
+    other-modules:  GHC.Wasm.Prim
+    hs-source-dirs: src-compat-native
 
 test-suite ghc-wasm-dom-subset-test
   import:         shared-properties

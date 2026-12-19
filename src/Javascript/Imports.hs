@@ -12,6 +12,8 @@ module Javascript.Imports
     aesonToJSValString,
     checkIfObject,
     checkIfHTMLFormElement,
+    decodeJSString,
+    encodeJSString,
     htmlFormElement,
     jsHTMLFormElementSubmit,
     getRandomBytes,
