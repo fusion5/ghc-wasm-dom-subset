@@ -4,9 +4,36 @@ module Javascript.Imports.Internal.Array
 where
 
 import GHC.Wasm
+import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Prelude
 
 newtype Array = Array {unwrapArray :: JSVal}
+
+foreign import javascript unsafe "Array.isArray($1)"
+  jsIsArray :: JSVal -> Bool
+
+instance ToJSVal Array where
+  toJSVal = pure . unwrapArray
+
+instance FromJSVal Array where
+  fromJSVal value =
+    pure $
+      if jsIsArray value
+        then Just (Array value)
+        else Nothing
+
+instance (ToJSVal a) => ToJSVal [a] where
+  toJSVal elements = do
+    javascriptValues <- mapM toJSVal elements
+    unwrapArray <$> listToJSArray javascriptValues
+
+instance (FromJSVal a) => FromJSVal [a] where
+  fromJSVal value =
+    if jsIsArray value
+      then do
+        elements <- jsArrayToList (Array value)
+        sequence <$> mapM fromJSVal elements
+      else pure Nothing
 
 foreign import javascript unsafe "Array.from($1)"
   jsToArray :: JSVal -> IO Array

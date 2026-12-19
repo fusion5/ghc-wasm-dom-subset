@@ -4,6 +4,7 @@ module Javascript.Imports.Internal.HTMLElement
 where
 
 import Javascript.Imports.Internal.EventListener
+import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object
 import GHC.Wasm
 import Prelude
@@ -13,6 +14,12 @@ import Prelude
    of ad-hoc coercions like `jsHTMLElementToObject` and inconsistent `unwrap*`
    field names across `Internal` modules. -}
 newtype HTMLElement = HTMLElement {_unwrapElement :: JSVal}
+
+instance ToJSVal HTMLElement where
+  toJSVal (HTMLElement value) = pure value
+
+instance FromJSVal HTMLElement where
+  fromJSVal = mkHTMLElement
 
 foreign import javascript unsafe "$1 instanceof HTMLElement"
   isElement :: JSVal -> IO Bool

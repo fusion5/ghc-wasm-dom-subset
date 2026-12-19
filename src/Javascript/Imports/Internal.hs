@@ -8,6 +8,8 @@ module Javascript.Imports.Internal
 where
 
 import Data.Int (Int64)
+import Data.Text (Text)
+import Data.Text qualified as T
 import Data.Word (Word64, Word8)
 import Foreign.Ptr (Ptr)
 import Foreign.StablePtr
@@ -19,6 +21,7 @@ import Javascript.Imports.Internal.HTMLCollection as Exports
 import Javascript.Imports.Internal.HTMLElement as Exports
 import Javascript.Imports.Internal.HTMLFormElement as Exports
 import Javascript.Imports.Internal.JSON as Exports
+import Javascript.Imports.Internal.JSVal as Exports
 import Javascript.Imports.Internal.Object as Exports
 import Javascript.Imports.Internal.ReadableStream as Exports
 import Javascript.Imports.Internal.StreamReader as Exports
@@ -128,3 +131,95 @@ foreign import javascript unsafe "($1).getElementsByClassName($2)"
 checkNotNull :: JSVal -> Maybe JSVal
 checkNotNull jsValue =
   if jsIsNull jsValue then Nothing else Just jsValue
+
+foreign import javascript unsafe "Boolean($1)"
+  jsFromBool :: Bool -> IO JSVal
+
+foreign import javascript unsafe "$1"
+  jsFromInt :: Int -> IO JSVal
+
+foreign import javascript unsafe "typeof $1 === 'number' && Number.isInteger($1) && $1 >= -2147483648 && $1 <= 2147483647"
+  jsIsInt32 :: JSVal -> Bool
+
+foreign import javascript unsafe "$1"
+  jsToInt :: JSVal -> IO Int
+
+foreign import javascript unsafe "$1"
+  jsFromInt64 :: Int64 -> IO JSVal
+
+foreign import javascript unsafe "typeof $1 === 'bigint' && $1 >= -9223372036854775808n && $1 <= 9223372036854775807n"
+  jsIsInt64 :: JSVal -> Bool
+
+foreign import javascript unsafe "$1"
+  jsToInt64 :: JSVal -> IO Int64
+
+foreign import javascript unsafe "$1"
+  jsFromDouble :: Double -> IO JSVal
+
+foreign import javascript unsafe "typeof $1 === 'number'"
+  jsIsNumber :: JSVal -> Bool
+
+foreign import javascript unsafe "$1"
+  jsToDouble :: JSVal -> IO Double
+
+instance ToJSVal JSVal where
+  toJSVal = pure
+
+instance FromJSVal JSVal where
+  fromJSVal = pure . Just
+
+instance ToJSVal JSString where
+  toJSVal = pure . unwrapJSString
+
+instance FromJSVal JSString where
+  fromJSVal value =
+    pure $
+      if jsIsString value
+        then Just (JSString value)
+        else Nothing
+
+instance ToJSVal Text where
+  toJSVal text = pure $ unwrapJSString $ toJSString $ T.unpack text
+
+instance FromJSVal Text where
+  fromJSVal value =
+    pure $
+      if jsIsString value
+        then Just $ T.pack $ fromJSString $ JSString value
+        else Nothing
+
+instance ToJSVal Bool where
+  toJSVal = jsFromBool
+
+instance FromJSVal Bool where
+  fromJSVal value =
+    if jsIsBoolean value
+      then Just <$> jsValToBool value
+      else pure Nothing
+
+instance ToJSVal Int where
+  toJSVal = jsFromInt
+
+instance FromJSVal Int where
+  fromJSVal value =
+    if jsIsInt32 value
+      then Just <$> jsToInt value
+      else pure Nothing
+
+instance ToJSVal Int64 where
+  toJSVal = jsFromInt64
+
+instance FromJSVal Int64 where
+  fromJSVal value =
+    if jsIsInt64 value
+      then Just <$> jsToInt64 value
+      else pure Nothing
+
+instance ToJSVal Double where
+  toJSVal = jsFromDouble
+
+instance FromJSVal Double where
+  fromJSVal value =
+    if jsIsNumber value
+      then Just <$> jsToDouble value
+      else pure Nothing

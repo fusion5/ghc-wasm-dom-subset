@@ -3,21 +3,20 @@ module Javascript.Imports.Internal.Object
   )
 where
 
-import Control.Monad (forM)
-import Data.ByteString (ByteString)
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Wasm
-import Javascript.Imports.Internal.Uint8Array
-  ( checkIfUint8Array,
-    mkJSUint8Array,
-    toByteString,
-    unwrapUint8Array,
-  )
+import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Prelude
 
 -- A value that satisfies jsIsObject
 newtype Object = Object JSVal
+
+instance ToJSVal Object where
+  toJSVal (Object value) = pure value
+
+instance FromJSVal Object where
+  fromJSVal = pure . checkIfObject
 
 foreign import javascript unsafe "$1[$2]"
   jsGetField :: Object -> JSString -> IO JSVal
@@ -41,23 +40,20 @@ getField object field = do
     then pure Nothing
     else pure $ Just value
 
-jsGetFieldObject :: Object -> JSString -> IO (Maybe Object)
-jsGetFieldObject object field = do
-  maybeValue <- getField object field
-  pure $ maybeValue >>= checkIfObject
+getObjectField :: (FromJSVal a) => Object -> Text -> IO (Maybe a)
+getObjectField object fieldName = do
+  maybeValue <- getField object (toJSString $ T.unpack fieldName)
+  case maybeValue of
+    Nothing -> pure Nothing
+    Just value -> fromJSVal value
+
+setObjectField :: (ToJSVal a) => Object -> Text -> a -> IO ()
+setObjectField object fieldName value = do
+  javascriptValue <- toJSVal value
+  jsSetField object (toJSString $ T.unpack fieldName) javascriptValue
 
 checkIfObject :: JSVal -> Maybe Object
 checkIfObject jsValue =
   if jsIsObject jsValue
     then Just $ Object jsValue
     else Nothing
-
-jsGetAttributeArray :: Object -> Text -> IO (Maybe ByteString)
-jsGetAttributeArray object attributeName = do
-  maybeValue <- getField object (toJSString $ T.unpack attributeName)
-  forM (maybeValue >>= checkIfUint8Array) toByteString
-
-jsSetAttributeArray :: Object -> Text -> ByteString -> IO ()
-jsSetAttributeArray object attributeName bytes = do
-  uint8Array <- mkJSUint8Array bytes
-  jsSetField object (toJSString $ T.unpack attributeName) (unwrapUint8Array uint8Array)

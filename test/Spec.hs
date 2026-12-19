@@ -8,6 +8,7 @@ import Control.Monad.Trans.Except (runExceptT)
 import Data.Aeson qualified as Aeson
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
+import Data.Int (Int64)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import Data.UUID.Types qualified as UUID
@@ -18,7 +19,7 @@ import Prelude
 import Streaming.Prelude qualified as S
 import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
-import Test.QuickCheck (Arbitrary (..), ioProperty, (===))
+import Test.QuickCheck (Arbitrary (..), Property, ioProperty, (===))
 import Test.QuickCheck.Arbitrary.Generic (genericArbitrary, genericShrink)
 import Test.QuickCheck.Instances.ByteString ()
 import Test.QuickCheck.Instances.Text ()
@@ -162,23 +163,36 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       jsValToString property `shouldBe` "hi"
 
     it "reads updated object fields across mutations" $ do
-      outerValue <- aesonToJSValIO (Aeson.object [])
-      innerValue <- aesonToJSValIO (Aeson.object ["key" Aeson..= ("value" :: Text)])
-      Just outerObject <- pure $ checkIfObject outerValue
-      beforeMutation <- jsGetFieldObject outerObject "nested"
+      outerObject <- jsEmptyObject
+      innerObject <- jsEmptyObject
+      beforeMutation <- getObjectField @Object outerObject "nested"
       isNothing beforeMutation `shouldBe` True
-      jsSetField outerObject "nested" innerValue
-      afterMutation <- jsGetFieldObject outerObject "nested"
+      setObjectField outerObject "nested" innerObject
+      afterMutation <- getObjectField @Object outerObject "nested"
       isJust afterMutation `shouldBe` True
 
-    it "reads and writes Uint8Array fields via jsSetAttributeArray and jsGetAttributeArray" $ do
-      containerValue <- aesonToJSValIO (Aeson.object ["notBytes" Aeson..= (5 :: Int)])
-      Just containerObject <- pure $ checkIfObject containerValue
-      jsGetAttributeArray containerObject "missing" `shouldReturn` Nothing
-      jsGetAttributeArray containerObject "notBytes" `shouldReturn` Nothing
+    it "reads and writes typed fields via setObjectField and getObjectField" $ do
+      containerObject <- jsEmptyObject
+      setObjectField containerObject "notBytes" (5 :: Int)
+      getObjectField @ByteString containerObject "missing" `shouldReturn` Nothing
+      getObjectField @ByteString containerObject "notBytes" `shouldReturn` Nothing
       let expectedBytes = BS.pack [10, 20, 30, 255]
-      jsSetAttributeArray containerObject "bytes" expectedBytes
-      jsGetAttributeArray containerObject "bytes" `shouldReturn` Just expectedBytes
+      setObjectField containerObject "bytes" expectedBytes
+      getObjectField @ByteString containerObject "bytes" `shouldReturn` Just expectedBytes
+
+  describe "ToJSVal / FromJSVal round-trips" $ do
+    prop "round-trips Bool" $ roundTripJSVal @Bool
+    prop "round-trips Int" $ roundTripJSVal @Int
+    prop "round-trips Int64" $ roundTripJSVal @Int64
+    prop "round-trips Double" $ \(floating :: Double) -> ioProperty $ do
+      roundTripped <- toJSVal floating >>= fromJSVal
+      pure $
+        if isNaN floating
+          then fmap isNaN roundTripped === Just True
+          else roundTripped === Just floating
+    prop "round-trips Text" $ roundTripJSVal @Text
+    prop "round-trips ByteString" $ roundTripJSVal @ByteString
+    prop "round-trips [Int]" $ roundTripJSVal @[Int]
 
   describe "Web Streams" $ do
     it "round-trips chunks through streamToJSStream and jsStreamToStream" $ do
@@ -188,20 +202,28 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       fmap BS.concat res `shouldBe` Right "chunk1-chunk2-chunk3"
 
   describe "GHC.Wasm JSON JSString encoding" $ do
-    prop "round-trips Int values" $ \(integer :: Int) -> ioProperty $ do
-      encoded <- encodeJSString integer
-      decoded <- decodeJSString encoded
-      pure $ decoded === Right integer
+    prop "round-trips Int values" $ roundTripJSON @Int
+    prop "round-trips Text values" $ roundTripJSON @Text
+    prop "round-trips structured JSON payloads" $ roundTripJSON @TestPayload
 
-    prop "round-trips Text values" $ \(text :: Text) -> ioProperty $ do
-      encoded <- encodeJSString text
-      decoded <- decodeJSString encoded
-      pure $ decoded === Right text
+roundTripJSVal ::
+  forall a.
+  (ToJSVal a, FromJSVal a, Eq a, Show a) =>
+  a ->
+  Property
+roundTripJSVal value = ioProperty $ do
+  roundTripped <- toJSVal value >>= fromJSVal
+  pure $ roundTripped === Just value
 
-    prop "round-trips structured JSON payloads" $ \(payload :: TestPayload) -> ioProperty $ do
-      encoded <- encodeJSString payload
-      decoded <- decodeJSString encoded
-      pure $ decoded === Right payload
+roundTripJSON ::
+  forall a.
+  (Aeson.ToJSON a, Aeson.FromJSON a, Eq a, Show a) =>
+  a ->
+  Property
+roundTripJSON value = ioProperty $ do
+  encoded <- encodeJSString value
+  decoded <- decodeJSString encoded
+  pure $ decoded === Right value
 
 data TestPayload = TestPayload
   { tpInt :: Int,

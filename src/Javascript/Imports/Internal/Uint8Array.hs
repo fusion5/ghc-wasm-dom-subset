@@ -9,9 +9,22 @@ import Data.ByteString.Unsafe qualified as BSU
 import Data.Word (Word8)
 import Foreign.Ptr (Ptr, castPtr)
 import GHC.Wasm
+import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Prelude
 
 newtype JSUint8Array = JSUint8Array {unwrapUint8Array :: JSVal}
+
+instance ToJSVal JSUint8Array where
+  toJSVal = pure . unwrapUint8Array
+
+instance FromJSVal JSUint8Array where
+  fromJSVal = pure . checkIfUint8Array
+
+instance ToJSVal ByteString where
+  toJSVal bytes = unwrapUint8Array <$> mkJSUint8Array bytes
+
+instance FromJSVal ByteString where
+  fromJSVal value = traverse toByteString (checkIfUint8Array value)
 
 foreign import javascript unsafe "$1.length"
   jsUint8ArrayLength :: JSUint8Array -> IO Int
