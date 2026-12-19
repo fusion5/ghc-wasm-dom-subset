@@ -1,5 +1,5 @@
 hls-test:
-  haskell-language-server --debug 2> /tmp/hls-debug.log  
+  haskell-language-server --debug src/ 2> /tmp/hls-debug.log
   tail /tmp/hls-debug.log -n 20
 
 gen-hie:
