@@ -33,18 +33,6 @@ mkHTMLElement element = do
 foreign import javascript unsafe "($1).addEventListener(($2), ($3))"
   jsHTMLElementAddEventListener :: HTMLElement -> JSString -> EventListener -> IO ()
 
-{- CR: Unsound DOM typing: `document` is a `Document`, not an `HTMLElement`
-   (`document instanceof HTMLElement === false`), and `getElementById` only
-   exists on `Document` / `DocumentFragment` — calling `jsGetElementByIdJSVal`
-   on an actual `HTMLElement` throws `TypeError`, while passing `jsDocument` to
-   `jsGetHTMLElementAttribute` or `jsHTMLElementInnerHTML` also fails at
-   runtime. Introduce a distinct `Document` newtype. -}
-foreign import javascript unsafe "($1).getElementById($2)"
-  jsGetElementByIdJSVal :: HTMLElement -> JSString -> IO JSVal
-
-foreign import javascript unsafe "document"
-  jsDocument :: IO HTMLElement
-
 -- Returns a String or null
 foreign import javascript unsafe "($1).getAttribute($2)"
   jsGetHTMLElementAttribute :: HTMLElement -> JSString -> IO JSVal

@@ -13,6 +13,7 @@ import Data.Text qualified as T
 import Data.Word (Word64, Word8)
 import Foreign.Ptr (Ptr)
 import Javascript.Imports.Internal.Array as Exports
+import Javascript.Imports.Internal.Document as Exports
 import Javascript.Imports.Internal.Event as Exports
 import Javascript.Imports.Internal.EventListener as Exports
 import Javascript.Imports.Internal.File as Exports

@@ -2,6 +2,7 @@ module Javascript.Imports
   ( JSUint8Array,
     StreamError (..),
     ReadableStream,
+    Document,
     File,
     HTMLElement,
     HTMLFormElement,
@@ -98,10 +99,6 @@ logToConsole = jsLog . unwrapJSString . toJSString . T.unpack
 
 logErrorAndReturnNull :: Text -> IO JSVal
 logErrorAndReturnNull errorMessage = logToConsole errorMessage >> pure jsNull
-
-jsGetElementById :: HTMLElement -> Text -> IO (Maybe HTMLElement)
-jsGetElementById e elementId =
-  jsGetElementByIdJSVal e (toJSString $ T.unpack elementId) >>= mkHTMLElement
 
 jsGetElementsByClass :: HTMLElement -> Text -> IO [HTMLElement]
 jsGetElementsByClass element className =

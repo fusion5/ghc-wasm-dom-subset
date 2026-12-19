@@ -45,6 +45,14 @@ clearStorage = do
 spec :: Spec
 spec = before_ (setBodyHTML "" >> clearStorage) $ do
   describe "DOM queries and elements" $ do
+    it "treats document as a Document and not an HTMLElement" $ do
+      document <- jsDocument
+      rawDocument <- toJSVal document
+      asDocument <- fromJSVal @Document rawDocument
+      asElement <- fromJSVal @HTMLElement rawDocument
+      isJust asDocument `shouldBe` True
+      isNothing asElement `shouldBe` True
+
     it "finds an element by id and returns Nothing when missing" $ do
       setBodyHTML "<div id='app'>hello</div>"
       doc <- jsDocument

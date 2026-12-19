@@ -57,6 +57,7 @@ library
   other-modules:
     Javascript.Imports.Internal
     Javascript.Imports.Internal.Array
+    Javascript.Imports.Internal.Document
     Javascript.Imports.Internal.Event
     Javascript.Imports.Internal.EventListener
     Javascript.Imports.Internal.File
