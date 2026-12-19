@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ghc-wasm-dom-subset tests</title>
+  </head>
+  <body>
+    <script type="module">
+      import { createWasiShim } from "./wasi-shim.mjs";
+      import ghc_wasm_jsffi from "./ghc_wasm_jsffi.js";
+
+      try {
+        const wasi = createWasiShim();
+        const exportsProxy = {};
+        const { instance } = await WebAssembly.instantiateStreaming(
+          fetch("./test.wasm"),
+          {
+            wasi_snapshot_preview1: wasi.wasiImport,
+            ghc_wasm_jsffi: ghc_wasm_jsffi(exportsProxy),
+          }
+        );
+        Object.assign(exportsProxy, instance.exports);
+        wasi.initialize(instance);
+        instance.exports.hs_init(0, 0);
+
+        window.__runTests = async () => {
+          try {
+            return await instance.exports.runTests();
+          } finally {
+            wasi.flushAll();
+          }
+        };
+        window.__wasmReady = true;
+      } catch (err) {
+        window.__wasmInitError = err instanceof Error ? err.stack || err.message : String(err);
+        window.__wasmReady = true;
+      }
+    </script>
+  </body>
+</html>

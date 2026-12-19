@@ -30,7 +30,15 @@
         wasm = rec {
           sdk = inputs.nix-wasm.inputs.ghc-wasm-meta.packages.${system}.wasi-sdk;
           pkgs = inputs.nix-wasm.legacyPackages.${system};
-          ghc = pkgs.haskell.packages.ghc914;
+          ram-src = pkgsSystem.fetchFromGitHub {
+            owner = "nyuutsu";
+            repo = "ram";
+            rev = "cdea578e3566b0eaba7da269488bffd69b5046a2";
+            hash = "sha256-tjDdipoXgigjZbbJMoc+p6o0rjS9wdaBqlWqUDdPDKI=";
+          };
+          ghc = pkgs.haskell.packages.ghc914.extend (hfinal: _hprev: {
+            ram = hfinal.callCabal2nix "ram" ram-src {};
+          });
           domSubset = ghc.callCabal2nix "ghc-wasm-dom-subset" (pkgsSystem.lib.cleanSource ./.) {};
           cabal = pkgs.writeShellScriptBin "wasm-cabal" ''
             if [ $# -eq 0 ]; then
@@ -41,16 +49,33 @@
             fi
             COMMAND="$1"
             shift
-            wasm32-wasi-cabal "$COMMAND" --project-file=./cabal.wasm.project "$@"
+            if [ -f ./cabal.wasm.project ]; then
+                wasm32-wasi-cabal "$COMMAND" --project-file=./cabal.wasm.project "$@"
+            else
+                wasm32-wasi-cabal "$COMMAND" "$@"
+            fi
+          '';
+          postLink = pkgsSystem.writeShellScriptBin "wasm-post-link" ''
+            LIBDIR="$(wasm32-wasi-ghc --print-libdir)"
+            exec ${pkgsSystem.nodejs}/bin/node "$LIBDIR/post-link.mjs" "$@"
           '';
           test = pkgsSystem.writeShellScriptBin "wasm-test" ''
-            CABAL_TARGET="$1"
-            [[ -z "$CABAL_TARGET" ]] && { echo "Usage: $0 <cabal-test-target>"; exit 1; }
+            set -euo pipefail
+            CABAL_TARGET="''${1:-test:ghc-wasm-dom-subset-test}"
 
-            ${cabal}/bin/wasm-cabal build "$CABAL_TARGET" || exit 1
-            WASM_FILE=$(wasm32-wasi-cabal list-bin -v0 "$CABAL_TARGET")
+            ${cabal}/bin/wasm-cabal build "$CABAL_TARGET"
+            if [ -f ./cabal.wasm.project ]; then
+                WASM_FILE=$(wasm32-wasi-cabal list-bin --project-file=./cabal.wasm.project -v0 "$CABAL_TARGET")
+            else
+                WASM_FILE=$(wasm32-wasi-cabal list-bin -v0 "$CABAL_TARGET")
+            fi
 
-            ${pkgsSystem.wasmtime}/bin/wasmtime --dir=. --dir=/tmp::/tmp "$WASM_FILE"
+            JSFFI_FILE="$(dirname "$WASM_FILE")/ghc_wasm_jsffi.js"
+            ${postLink}/bin/wasm-post-link --input "$WASM_FILE" --output "$JSFFI_FILE"
+
+            PLAYWRIGHT_BROWSERS_PATH="${pkgsSystem.playwright-driver.browsers}" \
+            PLAYWRIGHT_CORE_PATH="${pkgsSystem.playwright-test}/lib/node_modules/playwright-core/index.js" \
+            ${pkgsSystem.nodejs}/bin/node ./test/harness/run.mjs "$WASM_FILE" "$JSFFI_FILE"
           '';
         };
         ####### NON WASM
@@ -71,9 +96,11 @@
           packages = ps: [wasm.domSubset];
           nativeBuildInputs = [
             pkgsSystem.cabal-install
+            pkgsSystem.nodejs
             pkgsSystem.wasmtime
             wasm.pkgs.cabal-install
             wasm.pkgs.pkg-config
+            wasm.postLink
             wasm.test
             wasm.sdk
             wasm.cabal

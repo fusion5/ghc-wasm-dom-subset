@@ -80,8 +80,9 @@ library
     , transformers
     , uuid-types
 
-  -- if !arch(wasm32)
-  ghc-options:     -fplugin=GHC.Wasm.FFI.Plugin
+  if !arch(wasm32)
+    ghc-options: -fplugin=GHC.Wasm.FFI.Plugin
+
   hs-source-dirs:  src
 
 library ghc-wasm-dom-subset-compat
@@ -109,3 +110,31 @@ library ghc-wasm-dom-subset-compat
   else
     other-modules:  GHC.Wasm.Prim
     hs-source-dirs: src-compat-native
+
+test-suite ghc-wasm-dom-subset-test
+  import:         shared-properties
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is:        Main.hs
+  other-modules:  Spec
+  build-depends:
+    , aeson
+    , base
+    , bytestring
+    , ghc-wasm-dom-subset
+    , ghc-wasm-dom-subset:ghc-wasm-dom-subset-compat
+    , hspec
+    , streaming
+    , text
+    , transformers
+    , uuid-types
+
+  if arch(wasm32)
+    cpp-options: -DWASM
+    ghc-options:
+      -no-hs-main -optl-mexec-model=reactor
+      "-optl-Wl,--export=hs_init,--export=runTests"
+
+  else
+    ghc-options: -fplugin=GHC.Wasm.FFI.Plugin
+

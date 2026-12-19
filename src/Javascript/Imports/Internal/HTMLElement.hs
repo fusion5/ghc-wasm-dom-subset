@@ -36,7 +36,7 @@ foreign import javascript unsafe "($1).getElementById($2)"
   jsGetElementByIdJSVal :: HTMLElement -> JSString -> IO JSVal
 
 foreign import javascript unsafe "document"
-  jsDocument :: HTMLElement
+  jsDocument :: IO HTMLElement
 
 {- CR: `getAttribute` and `.checked` read mutable DOM state (which can be
    mutated by `setAttribute` or user input). Typing them as pure breaks
