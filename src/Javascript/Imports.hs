@@ -89,6 +89,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (encodeUtf8)
 import Data.UUID.Types qualified as UUID
+import Data.Word (Word16)
 import GHC.Wasm
 import Javascript.Imports.Internal
 import Prelude
@@ -159,10 +160,10 @@ sessionStoreGet key = do
 sessionStoreRemove :: Text -> IO ()
 sessionStoreRemove = jsSessionStoreRemove . toJSString . T.unpack
 
-{- CR: chunk requests into <= 65536-byte slices since
-   `crypto.getRandomValues` throws `QuotaExceededError` above 65536 bytes. -}
-getRandomBytes :: (BA.ByteArray a) => Int -> IO a
-getRandomBytes size = BA.create size $ \ptr -> jsGetRandom ptr size
+getRandomBytes :: (BA.ByteArray a) => Word16 -> IO a
+getRandomBytes size =
+  let byteCount = fromIntegral size
+   in BA.create byteCount $ \bufferPointer -> jsGetRandom bufferPointer byteCount
 
 {- CR: `jsStreamToStream` never releases the reader lock (`reader.releaseLock()`)
    on completion/exception, and never catches `JSException` into `ExceptT

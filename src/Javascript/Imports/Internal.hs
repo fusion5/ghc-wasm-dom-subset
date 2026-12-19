@@ -66,8 +66,6 @@ foreign import javascript unsafe "{ console.log(JSON.stringify($1, null, 2)); }"
 foreign import javascript safe "new Promise(resolve => setTimeout(resolve, 1000))"
   jsWait :: IO ()
 
-{- CR: `crypto.getRandomValues` throws `QuotaExceededError` if `size > 65536`.
-   Chunk requests in `getRandomBytes` into slices of at most 65536 bytes. -}
 foreign import javascript unsafe "crypto.getRandomValues(new Uint8Array(__exports.memory.buffer, $1, $2))"
   jsGetRandom :: Ptr Word8 -> Int -> IO ()
 

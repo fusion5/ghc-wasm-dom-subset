@@ -12,6 +12,7 @@ import Data.Int (Int64)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import Data.UUID.Types qualified as UUID
+import Data.Word (Word16)
 import GHC.Generics (Generic)
 import GHC.Wasm
 import Javascript.Imports
@@ -143,8 +144,12 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
         pure $ roundTripped === bytes
 
     it "generates random bytes of requested length" $ do
+      emptyBytes :: ByteString <- getRandomBytes 0
+      BS.length emptyBytes `shouldBe` 0
       bytes :: ByteString <- getRandomBytes 32
       BS.length bytes `shouldBe` 32
+      maxBytes :: ByteString <- getRandomBytes (maxBound :: Word16)
+      BS.length maxBytes `shouldBe` fromIntegral (maxBound :: Word16)
 
     it "generates distinct random UUIDs" $ do
       u1 <- randomUUID
