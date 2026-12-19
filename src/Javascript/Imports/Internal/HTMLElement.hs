@@ -31,7 +31,18 @@ mkHTMLElement element = do
     False -> pure Nothing
 
 foreign import javascript unsafe "($1).addEventListener(($2), ($3))"
-  jsHTMLElementAddEventListener :: HTMLElement -> JSString -> EventListener -> IO ()
+  jsHTMLElementAddEventListenerRaw :: HTMLElement -> JSString -> JSVal -> IO ()
+
+foreign import javascript unsafe "($1).removeEventListener(($2), ($3))"
+  jsHTMLElementRemoveEventListenerRaw :: HTMLElement -> JSString -> JSVal -> IO ()
+
+jsHTMLElementAddEventListener :: HTMLElement -> JSString -> EventListener -> IO ()
+jsHTMLElementAddEventListener element eventName listener =
+  jsHTMLElementAddEventListenerRaw element eventName (eventListenerCallback listener)
+
+jsHTMLElementRemoveEventListener :: HTMLElement -> JSString -> EventListener -> IO ()
+jsHTMLElementRemoveEventListener element eventName listener =
+  jsHTMLElementRemoveEventListenerRaw element eventName (eventListenerCallback listener)
 
 -- Returns a String or null
 foreign import javascript unsafe "($1).getAttribute($2)"

@@ -147,13 +147,34 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
   describe "Events" $ do
     it "invokes a registered EventListener when an event is dispatched" $ do
       setBodyHTML "<button id='btn'>Click</button>"
-      doc <- jsDocument
-      Just btn <- jsGetElementById doc "btn"
+      document <- jsDocument
+      Just button <- jsGetElementById document "btn"
       fired <- newEmptyMVar
-      listener <- mkEventListener $ \_ev -> putMVar fired True
-      jsHTMLElementAddEventListener btn "click" listener
-      _ <- dispatchEventById "btn" "click"
+      listener <- mkEventListener $ \_event -> putMVar fired True
+      jsHTMLElementAddEventListener button "click" listener
+      notPrevented <- dispatchEventById "btn" "click"
+      notPrevented `shouldBe` True
       takeMVar fired `shouldReturn` True
+      jsHTMLElementRemoveEventListener button "click" listener
+      freeEventListener listener
+
+    it "synchronously calls preventDefault and invokes async handler via mkPreventDefaultEventListener" $ do
+      setBodyHTML "<form id='form'></form>"
+      document <- jsDocument
+      Just form <- jsGetElementById document "form"
+      handled <- newEmptyMVar
+      listener <- mkPreventDefaultEventListener $ \_event -> do
+        -- Exercise an async stream call inside the handler to verify async works
+        readableStream <- streamToJSStream (S.yield ("ok" :: ByteString))
+        result <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
+        putMVar handled (fmap BS.concat result)
+      jsHTMLElementAddEventListener form "submit" listener
+      -- dispatchEvent returns False iff preventDefault() was called synchronously
+      notPrevented <- dispatchEventById "form" "submit"
+      notPrevented `shouldBe` False
+      takeMVar handled `shouldReturn` Right "ok"
+      jsHTMLElementRemoveEventListener form "submit" listener
+      freeEventListener listener
 
   describe "Binary, Crypto, Arrays, and JSON" $ do
     prop "round-trips arbitrary ByteStrings through JSUint8Array" $
