@@ -5,3 +5,5 @@ hls-test:
 gen-hie:
   gen-hie --cabal > hie.yaml    
 
+test:
+  nix develop .#wasm --command wasm-test

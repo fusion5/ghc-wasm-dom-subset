@@ -85,14 +85,6 @@ foreign import javascript unsafe "localStorage.getItem($1)"
 foreign import javascript unsafe "localStorage.removeItem($1)"
   jsLocalStoreRemove :: JSString -> IO ()
 
-{- CR: Unparenthesized object literals (`{ "first": $1, ... }`, `{ "Left": $1 }`,
-   `{ "Right": $1 }`) can be parsed as JS block statements with labels rather
-   than object expressions depending on wrapper codegen; wrap them in
-   parentheses `({ ... })` or `return { ... };`. Also, `jsPair`/`jsLeftObject`/
-   `jsRightObject` are app-specific JSON shapes rather than DOM primitives. -}
-foreign import javascript unsafe "{ \"first\": $1, \"second\": $2 }"
-  jsPair :: JSVal -> JSVal -> IO JSVal
-
 foreign import javascript unsafe "$1[$2]"
   jsProperty :: JSVal -> JSString -> IO JSVal
 
@@ -119,12 +111,6 @@ foreign import javascript interruptible "return await $1;"
 
 foreign import javascript unsafe "$1.error($2)"
   jsError :: JSVal -> JSVal -> IO ()
-
-foreign import javascript unsafe "{ \"Left\": $1 }"
-  jsLeftObject :: JSVal -> IO JSVal
-
-foreign import javascript unsafe "{ \"Right\": $1 }"
-  jsRightObject :: JSVal -> IO JSVal
 
 foreign import javascript unsafe "crypto.randomUUID()"
   jsRandomUUID :: IO JSString
