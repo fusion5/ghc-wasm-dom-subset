@@ -1,8 +1,6 @@
 module Javascript.Imports.Internal.JSON
   ( decodeJSString,
     encodeJSString,
-    jsStringToByteString,
-    byteStringToJSString,
   )
 where
 
@@ -29,23 +27,23 @@ foreign import javascript unsafe "($1).length"
 foreign import javascript unsafe "(new TextEncoder()).encodeInto($1, new Uint8Array(__exports.memory.buffer, $2, $3)).written"
   jsEncodeUtf8Into :: JSString -> Ptr Word8 -> Int -> IO Int
 
-jsStringToByteString :: JSString -> IO ByteString
-jsStringToByteString javascriptString = do
+jsStringToUtf8ByteString :: JSString -> IO ByteString
+jsStringToUtf8ByteString javascriptString = do
   utf16Length <- jsStringUtf16Length javascriptString
   let maximumByteLength = utf16Length * 3
   BSI.createAndTrim maximumByteLength $ \bufferPointer ->
     jsEncodeUtf8Into javascriptString bufferPointer maximumByteLength
 
-byteStringToJSString :: ByteString -> IO JSString
-byteStringToJSString bytes =
+utf8ByteStringToJSString :: ByteString -> IO JSString
+utf8ByteStringToJSString bytes =
   BSU.unsafeUseAsCStringLen bytes $ \(bufferPointer, byteLength) ->
     jsDecodeUtf8 bufferPointer byteLength
 
 decodeJSString :: (Aeson.FromJSON a) => JSString -> IO (Either Text a)
 decodeJSString javascriptString = do
-  bytes <- jsStringToByteString javascriptString
+  bytes <- jsStringToUtf8ByteString javascriptString
   pure $ first T.pack $ Aeson.eitherDecodeStrict' bytes
 
 encodeJSString :: (Aeson.ToJSON a) => a -> IO JSString
 encodeJSString value =
-  byteStringToJSString $ BSL.toStrict $ Aeson.encode value
+  utf8ByteStringToJSString $ BSL.toStrict $ Aeson.encode value
