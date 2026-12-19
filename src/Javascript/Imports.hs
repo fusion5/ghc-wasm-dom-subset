@@ -7,15 +7,18 @@ module Javascript.Imports
     File,
     HTMLElement,
     HTMLFormElement,
+    HTMLInputElement,
     Object,
     Event,
     Array,
     aesonToJSValIO,
     aesonToJSValString,
     checkIfHTMLFormElement,
+    checkIfHTMLInputElement,
     decodeJSString,
     encodeJSString,
     htmlFormElement,
+    htmlInputElement,
     jsCrypto,
     jsHTMLFormElementSubmit,
     getRandomBytes,
@@ -76,7 +79,6 @@ where
 import Data.Aeson qualified as Aeson
 import Data.ByteArray.Encoding qualified as BAE
 import Data.ByteString (ByteString)
-import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (encodeUtf8)
@@ -117,11 +119,6 @@ jsSetBoolAttributeString element attributeName truth =
   where
     boolToJSString True = "true"
     boolToJSString False = "false"
-
--- TODO: This should go into HTMLInputElement
-jsGetChecked :: HTMLElement -> IO Bool
-jsGetChecked element =
-  fromMaybe False <$> getObjectField (jsHTMLElementToObject element) "checked"
 
 -- This parses the Aeson value into a js object
 aesonToJSValIO :: (Aeson.ToJSON a) => a -> IO JSVal

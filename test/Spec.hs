@@ -84,6 +84,14 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       isJust (checkIfHTMLFormElement formEl) `shouldBe` True
       isNothing (checkIfHTMLFormElement divEl) `shouldBe` True
 
+    it "distinguishes HTMLInputElement from other HTMLElements" $ do
+      setBodyHTML "<input id='i' /><div id='d'></div>"
+      document <- jsDocument
+      Just inputElement <- jsGetElementById document "i"
+      Just divElement <- jsGetElementById document "d"
+      isJust (checkIfHTMLInputElement inputElement) `shouldBe` True
+      isNothing (checkIfHTMLInputElement divElement) `shouldBe` True
+
   describe "Attributes and properties" $ do
     it "reads string attributes and returns Nothing when absent" $ do
       setBodyHTML "<div id='el' data-name='hello'></div>"
@@ -104,8 +112,10 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     it "reads checkbox checked state" $ do
       setBodyHTML "<input id='cb1' type='checkbox' checked /><input id='cb2' type='checkbox' />"
       document <- jsDocument
-      Just checkedBox <- jsGetElementById document "cb1"
-      Just uncheckedBox <- jsGetElementById document "cb2"
+      Just checkedElement <- jsGetElementById document "cb1"
+      Just uncheckedElement <- jsGetElementById document "cb2"
+      Just checkedBox <- pure $ checkIfHTMLInputElement checkedElement
+      Just uncheckedBox <- pure $ checkIfHTMLInputElement uncheckedElement
       jsGetChecked checkedBox `shouldReturn` True
       jsGetChecked uncheckedBox `shouldReturn` False
 

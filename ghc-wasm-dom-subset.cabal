@@ -65,9 +65,11 @@ library
     Javascript.Imports.Internal.HTMLCollection
     Javascript.Imports.Internal.HTMLElement
     Javascript.Imports.Internal.HTMLFormElement
+    Javascript.Imports.Internal.HTMLInputElement
     Javascript.Imports.Internal.JSON
     Javascript.Imports.Internal.JSVal
     Javascript.Imports.Internal.Object
+    Javascript.Imports.Internal.Primitives
     Javascript.Imports.Internal.ReadableStream
     Javascript.Imports.Internal.Storage
     Javascript.Imports.Internal.StreamReader
@@ -120,6 +122,7 @@ test-suite ghc-wasm-dom-subset-test
   other-modules:
     LeakSpec
     Spec
+    TestUtils
 
   build-depends:
     , aeson
