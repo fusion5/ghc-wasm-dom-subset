@@ -28,6 +28,7 @@ import Test.QuickCheck (Arbitrary (..), Property, ioProperty, (.&&.), (===))
 import Test.QuickCheck.Arbitrary.Generic (genericArbitrary, genericShrink)
 import Test.QuickCheck.Instances.ByteString ()
 import Test.QuickCheck.Instances.Text ()
+import TestUtils (shouldBeJust)
 
 -- Test-only DOM fixture helpers
 
@@ -63,32 +64,32 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
     it "finds elements by class name" $ do
       setBodyHTML "<div id='root'><span class='item'>1</span><span class='item'>2</span><p class='other'>3</p></div>"
-      doc <- jsDocument
-      Just root <- jsGetElementById doc "root"
+      document <- jsDocument
+      root <- jsGetElementById document "root" >>= shouldBeJust
       items <- jsGetElementsByClass root "item"
       length items `shouldBe` 2
 
     it "sets innerHTML on an element" $ do
       setBodyHTML "<div id='container'></div>"
-      doc <- jsDocument
-      Just container <- jsGetElementById doc "container"
+      document <- jsDocument
+      container <- jsGetElementById document "container" >>= shouldBeJust
       jsHTMLElementInnerHTML container "<p id='injected'>ok</p>"
-      injected <- jsGetElementById doc "injected"
+      injected <- jsGetElementById document "injected"
       isJust injected `shouldBe` True
 
     it "distinguishes HTMLFormElement from other HTMLElements" $ do
       setBodyHTML "<form id='f'></form><div id='d'></div>"
-      doc <- jsDocument
-      Just formEl <- jsGetElementById doc "f"
-      Just divEl <- jsGetElementById doc "d"
-      isJust (checkIfHTMLFormElement formEl) `shouldBe` True
-      isNothing (checkIfHTMLFormElement divEl) `shouldBe` True
+      document <- jsDocument
+      formElement <- jsGetElementById document "f" >>= shouldBeJust
+      divElement <- jsGetElementById document "d" >>= shouldBeJust
+      isJust (checkIfHTMLFormElement formElement) `shouldBe` True
+      isNothing (checkIfHTMLFormElement divElement) `shouldBe` True
 
     it "distinguishes HTMLInputElement from other HTMLElements" $ do
       setBodyHTML "<input id='i' /><div id='d'></div>"
       document <- jsDocument
-      Just inputElement <- jsGetElementById document "i"
-      Just divElement <- jsGetElementById document "d"
+      inputElement <- jsGetElementById document "i" >>= shouldBeJust
+      divElement <- jsGetElementById document "d" >>= shouldBeJust
       isJust (checkIfHTMLInputElement inputElement) `shouldBe` True
       isNothing (checkIfHTMLInputElement divElement) `shouldBe` True
 
@@ -96,14 +97,14 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     it "reads string attributes and returns Nothing when absent" $ do
       setBodyHTML "<div id='el' data-name='hello'></div>"
       document <- jsDocument
-      Just element <- jsGetElementById document "el"
+      element <- jsGetElementById document "el" >>= shouldBeJust
       jsGetAttributeString element "data-name" `shouldReturn` Just ("hello" :: Text)
       jsGetAttributeString element "data-missing" `shouldReturn` Nothing
 
     it "reads and writes boolean string attributes" $ do
       setBodyHTML "<div id='el' data-flag='true'></div>"
       document <- jsDocument
-      Just element <- jsGetElementById document "el"
+      element <- jsGetElementById document "el" >>= shouldBeJust
       jsGetBoolAttributeString element "data-flag" `shouldReturn` Just True
       jsSetBoolAttributeString element "data-flag" False
       jsGetBoolAttributeString element "data-flag" `shouldReturn` Just False
@@ -112,10 +113,10 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     it "reads checkbox checked state" $ do
       setBodyHTML "<input id='cb1' type='checkbox' checked /><input id='cb2' type='checkbox' />"
       document <- jsDocument
-      Just checkedElement <- jsGetElementById document "cb1"
-      Just uncheckedElement <- jsGetElementById document "cb2"
-      Just checkedBox <- pure $ checkIfHTMLInputElement checkedElement
-      Just uncheckedBox <- pure $ checkIfHTMLInputElement uncheckedElement
+      checkedElement <- jsGetElementById document "cb1" >>= shouldBeJust
+      uncheckedElement <- jsGetElementById document "cb2" >>= shouldBeJust
+      checkedBox <- shouldBeJust $ checkIfHTMLInputElement checkedElement
+      uncheckedBox <- shouldBeJust $ checkIfHTMLInputElement uncheckedElement
       jsGetChecked checkedBox `shouldReturn` True
       jsGetChecked uncheckedBox `shouldReturn` False
 
@@ -123,7 +124,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       -- "hello" in base64 is "aGVsbG8="
       setBodyHTML "<div id='el' data-b64='aGVsbG8='></div>"
       document <- jsDocument
-      Just element <- jsGetElementById document "el"
+      element <- jsGetElementById document "el" >>= shouldBeJust
       jsGetAttributeBase64String element "data-b64" `shouldReturn` Just ("hello" :: ByteString)
 
   describe "Web Storage" $
@@ -151,7 +152,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     it "invokes a registered EventListener when an event is dispatched" $ do
       setBodyHTML "<button id='btn'>Click</button>"
       document <- jsDocument
-      Just button <- jsGetElementById document "btn"
+      button <- jsGetElementById document "btn" >>= shouldBeJust
       fired <- newEmptyMVar
       listener <- mkEventListener $ \_event -> putMVar fired True
       jsHTMLElementAddEventListener button "click" listener
@@ -164,7 +165,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     it "synchronously calls preventDefault and invokes async handler via mkPreventDefaultEventListener" $ do
       setBodyHTML "<form id='form'></form>"
       document <- jsDocument
-      Just form <- jsGetElementById document "form"
+      form <- jsGetElementById document "form" >>= shouldBeJust
       handled <- newEmptyMVar
       listener <- mkPreventDefaultEventListener $ \_event -> do
         -- Exercise an async stream call inside the handler to verify async works
@@ -210,7 +211,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
     it "parses Aeson values into JS objects" $ do
       rawObject <- aesonToJSValIO (Aeson.object ["greeting" Aeson..= ("hi" :: Text)])
-      Just object <- fromJSVal @Object rawObject
+      object <- fromJSVal @Object rawObject >>= shouldBeJust
       getObjectField @Text object "greeting" `shouldReturn` Just "hi"
 
     it "reads updated object fields across mutations" $ do
