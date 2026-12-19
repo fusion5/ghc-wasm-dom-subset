@@ -37,6 +37,9 @@ foreign import javascript unsafe "document.body.innerHTML = $1"
 foreign import javascript unsafe "document.getElementById($1).dispatchEvent(new Event($2, { cancelable: true }))"
   dispatchEventById :: JSString -> JSString -> IO Bool
 
+foreign import javascript unsafe "new File([$1], $2)"
+  mkTestFile :: JSVal -> JSString -> IO JSVal
+
 clearStorage :: IO ()
 clearStorage = do
   jsLocalStorage >>= storageClear
@@ -136,6 +139,24 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       jsGetAttributeBase64String element "data-missing" `shouldReturn` Nothing
       jsSetAttributeBase64String element "data-written" "world"
       jsGetAttributeBase64String element "data-written" `shouldReturn` Just ("world" :: ByteString)
+
+    prop "round-trips arbitrary Text values through jsSetAttributeString and jsGetAttributeString" $
+      \(value :: Text) -> ioProperty $ do
+        setBodyHTML "<div id='el'></div>"
+        document <- jsDocument
+        element <- jsGetElementById document "el" >>= shouldBeJust
+        jsSetAttributeString element "data-prop" value
+        readBack <- jsGetAttributeString element "data-prop"
+        pure $ readBack === Just value
+
+    prop "round-trips arbitrary ByteStrings through jsSetAttributeBase64String and jsGetAttributeBase64String" $
+      \(bytes :: ByteString) -> ioProperty $ do
+        setBodyHTML "<div id='el'></div>"
+        document <- jsDocument
+        element <- jsGetElementById document "el" >>= shouldBeJust
+        jsSetAttributeBase64String element "data-b64-prop" bytes
+        readBack <- jsGetAttributeBase64String element "data-b64-prop"
+        pure $ readBack === Just bytes
 
   describe "Web Storage" $
     forM_ [("localStorage", jsLocalStorage), ("sessionStorage", jsSessionStorage)] $
@@ -246,6 +267,11 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       getObjectField @ByteString containerObject "bytes" `shouldReturn` Just expectedBytes
 
   describe "ToJSVal / FromJSVal round-trips" $ do
+    prop "round-trips Text through textToJSString and jsStringToText" $
+      \(text :: Text) -> jsStringToText (textToJSString text) === text
+    prop "round-trips JSString" $ \(text :: Text) -> ioProperty $ do
+      roundTripped <- toJSVal (textToJSString text) >>= fromJSVal @JSString
+      pure $ fmap jsStringToText roundTripped === Just text
     prop "round-trips Bool" $ roundTripJSVal @Bool
     prop "round-trips Int" $ roundTripJSVal @Int
     prop "round-trips Int64" $ roundTripJSVal @Int64
@@ -258,6 +284,66 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     prop "round-trips Text" $ roundTripJSVal @Text
     prop "round-trips ByteString" $ roundTripJSVal @ByteString
     prop "round-trips [Int]" $ roundTripJSVal @[Int]
+    prop "round-trips [Text]" $ roundTripJSVal @[Text]
+    prop "round-trips [[Int]]" $ roundTripJSVal @[[Int]]
+
+  describe "ToJSVal / FromJSVal wrapper instances" $ do
+    it "round-trips DOM element wrappers and rejects wrong types" $ do
+      setBodyHTML "<div id='d'></div><form id='f'></form><input id='i' />"
+      document <- jsDocument
+      wrongValue <- toJSVal (42 :: Int)
+      divElement <- jsGetElementById document "d" >>= shouldBeJust
+      formElement <- jsGetElementById document "f" >>= shouldBeJust >>= shouldBeJust . checkIfHTMLFormElement
+      inputElement <- jsGetElementById document "i" >>= shouldBeJust >>= shouldBeJust . checkIfHTMLInputElement
+      shouldRoundTripWrapper divElement wrongValue
+      shouldRoundTripWrapper formElement wrongValue
+      shouldRoundTripWrapper inputElement wrongValue
+      -- Also verify cross-subtype rejection
+      rawDiv <- toJSVal divElement
+      (isNothing <$> fromJSVal @HTMLFormElement rawDiv) `shouldReturn` True
+      (isNothing <$> fromJSVal @HTMLInputElement rawDiv) `shouldReturn` True
+
+    it "round-trips Storage, Crypto, Array, JSUint8Array, and ReadableStream wrappers" $ do
+      wrongValue <- toJSVal (42 :: Int)
+      localStorage <- jsLocalStorage
+      sessionStorage <- jsSessionStorage
+      crypto <- jsCrypto
+      rawArray <- toJSVal ([1, 2] :: [Int])
+      array <- fromJSVal @Array rawArray >>= shouldBeJust
+      uint8Array <- byteStringToJSUint8Array "abc"
+      readableStream <- streamToJSStream (S.yield ("x" :: ByteString))
+      shouldRoundTripWrapper localStorage wrongValue
+      shouldRoundTripWrapper sessionStorage wrongValue
+      shouldRoundTripWrapper crypto wrongValue
+      shouldRoundTripWrapper array wrongValue
+      shouldRoundTripWrapper uint8Array wrongValue
+      shouldRoundTripWrapper readableStream wrongValue
+      jsCancelStream readableStream
+
+    it "round-trips Event wrapper from an EventListener callback" $ do
+      setBodyHTML "<button id='btn'>Click</button>"
+      document <- jsDocument
+      button <- jsGetElementById document "btn" >>= shouldBeJust
+      capturedEvent <- newEmptyMVar
+      listener <- mkEventListener $ putMVar capturedEvent
+      jsHTMLElementAddEventListener button "click" listener
+      _ <- dispatchEventById "btn" "click"
+      event <- takeMVar capturedEvent
+      wrongValue <- toJSVal (42 :: Int)
+      shouldRoundTripWrapper event wrongValue
+      jsHTMLElementRemoveEventListener button "click" listener
+      freeEventListener listener
+
+    it "round-trips File wrapper and streams its contents via jsFileStream" $ do
+      let content = "hello file stream" :: ByteString
+      rawBytes <- toJSVal content
+      rawFile <- mkTestFile rawBytes "sample.txt"
+      file <- fromJSVal @File rawFile >>= shouldBeJust
+      wrongValue <- toJSVal (42 :: Int)
+      shouldRoundTripWrapper file wrongValue
+      fileStream <- jsFileStream file
+      chunks <- runExceptT (S.toList_ $ jsStreamToStream fileStream) >>= shouldBeRight
+      BS.concat chunks `shouldBe` content
 
   describe "Web Streams" $ do
     it "round-trips chunks through streamToJSStream and jsStreamToStream and releases reader lock" $ do
@@ -268,6 +354,12 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       -- Reader lock must have been released so acquiring a new reader succeeds
       secondRead <- runExceptT (S.toList_ $ jsStreamToStream readableStream) >>= shouldBeRight
       secondRead `shouldBe` []
+
+    prop "round-trips arbitrary ByteString chunk lists through streamToJSStream and jsStreamToStream" $
+      \(chunks :: [ByteString]) -> ioProperty $ do
+        readableStream <- streamToJSStream (S.each chunks)
+        result <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
+        pure $ result === Right chunks
 
     it "propagates stream errors into Left StreamError instead of throwing" $ do
       let failingStream = do
@@ -290,6 +382,11 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     prop "round-trips Int values" $ roundTripJSON @Int
     prop "round-trips Text values" $ roundTripJSON @Text
     prop "round-trips structured JSON payloads" $ roundTripJSON @TestPayload
+    prop "round-trips structured JSON payloads through aesonToJSValIO and jsValToAeson" $
+      \(payload :: TestPayload) -> ioProperty $ do
+        javascriptValue <- aesonToJSValIO payload
+        decoded <- jsValToAeson @TestPayload javascriptValue
+        pure $ decoded === Right payload
 
 roundTripJSVal ::
   forall a.
@@ -299,6 +396,19 @@ roundTripJSVal ::
 roundTripJSVal value = ioProperty $ do
   roundTripped <- toJSVal value >>= fromJSVal
   pure $ roundTripped === Just value
+
+shouldRoundTripWrapper ::
+  forall a.
+  (ToJSVal a, FromJSVal a) =>
+  a ->
+  JSVal ->
+  IO ()
+shouldRoundTripWrapper value wrongValue = do
+  rawValue <- toJSVal value
+  matched <- fromJSVal @a rawValue
+  mismatched <- fromJSVal @a wrongValue
+  isJust matched `shouldBe` True
+  isNothing mismatched `shouldBe` True
 
 roundTripJSON ::
   forall a.
