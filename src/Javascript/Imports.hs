@@ -66,14 +66,6 @@ module Javascript.Imports
   )
 where
 
-{- CR: Architectural decomposition: this single module currently mixes DOM
-   manipulation, Web Storage (`localStorage`/`sessionStorage`), Web Streams,
-   Web Crypto, Aeson/JSON interop.
-   Splitting into focused public modules (`Javascript.DOM.*`,
-   `Javascript.Streams`, `Javascript.Storage`, `Javascript.Crypto`,
-   `Javascript.JSON`) with `Javascript.Imports` optionally re-exporting them
-   will make the API clearer and easier to evolve. -}
-
 -- This exposes higher-level javascript imports and other glue code without JS* types
 
 import Data.Aeson qualified as Aeson
