@@ -19,4 +19,11 @@ foreign import javascript unsafe "$1.releaseLock()"
   jsReaderReleaseLock :: StreamReader -> IO ()
 
 foreign import javascript safe "await $1.cancel()"
-  jsReaderCancel :: StreamReader -> IO ()
+  jsReaderCancelRaw :: StreamReader -> IO ()
+
+-- GHC WASM `safe` JSFFI imports return a lazy Promise thunk; pattern-matching
+-- on `()` forces the thunk so the JS Promise is actually awaited before returning.
+jsReaderCancel :: StreamReader -> IO ()
+jsReaderCancel reader = do
+  () <- jsReaderCancelRaw reader
+  pure ()

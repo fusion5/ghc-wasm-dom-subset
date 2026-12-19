@@ -59,7 +59,14 @@ foreign import javascript unsafe "$1.getReader()"
   jsReadableStreamReader :: ReadableStream -> IO StreamReader
 
 foreign import javascript safe "await $1.cancel()"
-  jsCancelStream :: ReadableStream -> IO ()
+  jsCancelStreamRaw :: ReadableStream -> IO ()
+
+-- GHC WASM `safe` JSFFI imports return a lazy Promise thunk; pattern-matching
+-- on `()` forces the thunk so the JS Promise is actually awaited before returning.
+jsCancelStream :: ReadableStream -> IO ()
+jsCancelStream readableStream = do
+  () <- jsCancelStreamRaw readableStream
+  pure ()
 
 foreign import javascript "wrapper"
   mkCallback :: (JSVal -> IO ()) -> IO JSVal
@@ -111,37 +118,43 @@ streamToJSStream initialStream = do
   streamRef <- newIORef initialStream
   callbacksRef <- newIORef Nothing
   jsPull <- mkCallback $ pullNextChunk streamRef callbacksRef
-  jsCancel <- mkCallback $ \_reason -> releaseStreamCallbacks callbacksRef
+  jsCancel <- mkCallback $ \_reason -> releaseStreamCallbacks streamRef callbacksRef
   writeIORef callbacksRef $ Just [jsPull, jsCancel]
   jsCreateStream jsPull jsCancel
   where
-    releaseStreamCallbacks callbacksRef = do
+    releaseStreamCallbacks streamRef callbacksRef = do
+      writeIORef streamRef (pure ())
       maybeCallbacks <- atomicModifyIORef' callbacksRef (Nothing,)
       mapM_ (mapM_ freeJSVal) maybeCallbacks
 
     pullNextChunk streamRef callbacksRef controller =
       stepStream streamRef callbacksRef controller
-        `catch` handleUnexpectedException callbacksRef controller
+        `catch` handleUnexpectedException streamRef callbacksRef controller
 
     stepStream streamRef callbacksRef controller = do
       currentStream <- readIORef streamRef
       stepResult <- runExceptT $ next currentStream
       handleStepResult streamRef callbacksRef controller stepResult
 
-    handleStepResult _streamRef callbacksRef controller (Left streamError) = do
+    handleStepResult streamRef callbacksRef controller (Left streamError) = do
       jsError controller $ mkJSErrorValue streamError
-      releaseStreamCallbacks callbacksRef
-    handleStepResult _streamRef callbacksRef controller (Right (Left ())) = do
+      releaseStreamCallbacks streamRef callbacksRef
+    handleStepResult streamRef callbacksRef controller (Right (Left ())) = do
       jsClose controller
-      releaseStreamCallbacks callbacksRef
+      releaseStreamCallbacks streamRef callbacksRef
     handleStepResult streamRef _callbacksRef controller (Right (Right (chunk, nextStream))) = do
       mkJSUint8Array chunk >>= jsEnqueue controller
       writeIORef streamRef nextStream
 
-    handleUnexpectedException :: IORef (Maybe [JSVal]) -> JSVal -> SomeException -> IO ()
-    handleUnexpectedException callbacksRef controller exception = do
+    handleUnexpectedException ::
+      IORef (Stream (Of ByteString) (ExceptT StreamError IO) ()) ->
+      IORef (Maybe [JSVal]) ->
+      JSVal ->
+      SomeException ->
+      IO ()
+    handleUnexpectedException streamRef callbacksRef controller exception = do
       jsError controller $ mkJSErrorValue $ StreamError $ T.pack $ show exception
-      releaseStreamCallbacks callbacksRef
+      releaseStreamCallbacks streamRef callbacksRef
 
     mkJSErrorValue :: StreamError -> JSVal
     mkJSErrorValue = unwrapJSString . toJSString . show

@@ -12,17 +12,37 @@
       try {
         const wasi = createWasiShim();
         const exportsProxy = {};
+        // Wrap the generated GHC WASM JSFFI runtime to count live JSVal handles
+        // allocated in JSValManager. This is used by the memory leak tests in
+        // test/Spec.hs to verify that JSFFI callbacks and temporary JSVals are
+        // properly freed rather than accumulating across repeated operations.
+        let liveJSVals = 0;
+        const rawJsffi = ghc_wasm_jsffi(exportsProxy);
+        const instrumentedJsffi = {
+          ...rawJsffi,
+          newJSVal(value) {
+            liveJSVals++;
+            return rawJsffi.newJSVal(value);
+          },
+          freeJSVal(key) {
+            liveJSVals--;
+            return rawJsffi.freeJSVal(key);
+          },
+        };
         const { instance } = await WebAssembly.instantiateStreaming(
           fetch("./test.wasm"),
           {
             wasi_snapshot_preview1: wasi.wasiImport,
-            ghc_wasm_jsffi: ghc_wasm_jsffi(exportsProxy),
+            ghc_wasm_jsffi: instrumentedJsffi,
           }
         );
         Object.assign(exportsProxy, instance.exports);
         wasi.initialize(instance);
         instance.exports.hs_init(0, 0);
 
+        // Expose handle count and WASM linear memory size for leak assertions in test/Spec.hs.
+        window.__liveJSVals = () => liveJSVals;
+        window.__wasmMemoryBytes = () => instance.exports.memory.buffer.byteLength;
         window.__runTests = async () => {
           try {
             return await instance.exports.runTests();
