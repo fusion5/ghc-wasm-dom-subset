@@ -3,7 +3,7 @@ module LeakSpec
   )
 where
 
-import Control.Monad (forM_, replicateM_)
+import Control.Monad
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, runExceptT, throwE)
@@ -117,8 +117,7 @@ finishSentinelStream :: StreamLifecycle -> ReadableStream -> IO ()
 finishSentinelStream CancelStream readableStream =
   jsCancelStream readableStream
 finishSentinelStream _otherLifecycle readableStream = do
-  _ <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
-  pure ()
+  void $ runExceptT $ S.toList_ $ jsStreamToStream readableStream
 
 streamLargeChunk :: Int -> Word8 -> IO ()
 streamLargeChunk chunkSize byteValue = do
