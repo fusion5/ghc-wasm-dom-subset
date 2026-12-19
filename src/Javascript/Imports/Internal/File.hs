@@ -1,12 +1,13 @@
 module Javascript.Imports.Internal.File
-  ( module Javascript.Imports.Internal.File,
+  ( File (..),
+    jsFileStream,
   )
 where
 
+import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
 import Javascript.Imports.Internal.ReadableStream
-import GHC.Wasm
 import Prelude
 
 newtype File = File {fileToObject :: Object}

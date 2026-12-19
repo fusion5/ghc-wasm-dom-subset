@@ -1,35 +1,41 @@
 module Javascript.Imports.Internal.HTMLElement
-  ( module Javascript.Imports.Internal.HTMLElement,
+  ( HTMLElement (..),
+    jsGetElementsByClassName,
+    jsHTMLElementAddEventListener,
+    jsHTMLElementRemoveEventListener,
+    jsGetHTMLElementAttribute,
+    jsSetHTMLElementAttribute,
+    jsRemoveHTMLElementAttribute,
+    jsGetHTMLElementInnerHTML,
+    jsSetHTMLElementInnerHTML,
   )
 where
 
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import GHC.Wasm
 import Javascript.Imports.Internal.EventListener
+import Javascript.Imports.Internal.HTMLCollection (HTMLCollection (..))
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object
-import GHC.Wasm
+import Javascript.Imports.Internal.Primitives ()
 import Prelude
 
-{- CR: Field accessor `jsHTMLElementToObject` uses a `js` prefix, unlike every
-other wrapper type's `<type>ToObject` (`documentToObject`, `eventToObject`, etc.). -}
-newtype HTMLElement = HTMLElement {jsHTMLElementToObject :: Object}
+newtype HTMLElement = HTMLElement {htmlElementToObject :: Object}
   deriving (ToJSVal)
 
-instance FromJSVal HTMLElement where
-  fromJSVal = mkHTMLElement
-
-{- CR: Unlike every other wrapper module (which defines a pure `jsIs<Type> :: JSVal -> Bool`
-and implements `FromJSVal` directly), this uses `IO Bool`, a different naming convention
-(`isElement`), and a redundant `mkHTMLElement` alias. -}
 foreign import javascript unsafe "$1 instanceof HTMLElement"
-  isElement :: JSVal -> IO Bool
+  jsIsHTMLElement :: JSVal -> Bool
 
-mkHTMLElement :: JSVal -> IO (Maybe HTMLElement)
-mkHTMLElement element = do
-  isHtmlElement <- isElement element
-  pure $
-    if isHtmlElement
-      then Just $ HTMLElement $ Object element
-      else Nothing
+instance FromJSVal HTMLElement where
+  fromJSVal value =
+    pure $
+      if jsIsHTMLElement value
+        then Just $ HTMLElement $ Object value
+        else Nothing
+
+foreign import javascript unsafe "($1).getElementsByClassName($2)"
+  jsGetElementsByClassName :: HTMLElement -> JSString -> IO HTMLCollection
 
 foreign import javascript unsafe "($1).addEventListener(($2), ($3))"
   jsHTMLElementAddEventListenerRaw :: HTMLElement -> JSString -> JSVal -> IO ()
@@ -49,13 +55,16 @@ jsHTMLElementRemoveEventListener element eventName listener =
 foreign import javascript unsafe "($1).getAttribute($2)"
   jsGetHTMLElementAttribute :: HTMLElement -> JSString -> IO JSVal
 
-{- CR: DOM `Element.setAttribute` always takes a string value; typing the third
-argument as `JSString` instead of `JSVal` is safer and avoids `unwrapJSString` at call sites. -}
 foreign import javascript unsafe "($1).setAttribute($2, $3)"
-  jsSetHTMLElementAttribute :: HTMLElement -> JSString -> JSVal -> IO ()
+  jsSetHTMLElementAttribute :: HTMLElement -> JSString -> JSString -> IO ()
 
-{- CR: Name reads like a getter rather than a setter (e.g. `jsSetHTMLElementInnerHTML`),
-and there is no corresponding getter (`jsGetHTMLElementInnerHTML`). -}
-jsHTMLElementInnerHTML :: HTMLElement -> JSString -> IO ()
-jsHTMLElementInnerHTML element html =
-  jsSetField (jsHTMLElementToObject element) "innerHTML" (unwrapJSString html)
+foreign import javascript unsafe "($1).removeAttribute($2)"
+  jsRemoveHTMLElementAttribute :: HTMLElement -> JSString -> IO ()
+
+jsGetHTMLElementInnerHTML :: HTMLElement -> IO Text
+jsGetHTMLElementInnerHTML element =
+  fromMaybe "" <$> getObjectField (htmlElementToObject element) "innerHTML"
+
+jsSetHTMLElementInnerHTML :: HTMLElement -> Text -> IO ()
+jsSetHTMLElementInnerHTML element html =
+  setObjectField (htmlElementToObject element) "innerHTML" html

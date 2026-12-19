@@ -1,9 +1,7 @@
-{- CR: Using a self-export (`module Javascript.Imports.Internal.Array`) here
-(and in several other `Internal.*` modules) leaks raw FFI helpers and hides
-unused bindings from `-Wunused-top-binds`. Explicit export lists like those in
-`Crypto`, `Document`, and `Storage` are cleaner and more consistent. -}
+{-# OPTIONS_GHC -Wno-orphans #-}
+
 module Javascript.Imports.Internal.Array
-  ( module Javascript.Imports.Internal.Array,
+  ( Array (..),
   )
 where
 
@@ -38,10 +36,6 @@ instance (FromJSVal a) => FromJSVal [a] where
         sequence <$> mapM fromJSVal elements
       else pure Nothing
 
-{- CR: `jsToArray` is unused anywhere in the project. -}
-foreign import javascript unsafe "Array.from($1)"
-  jsToArray :: JSVal -> IO Array
-
 foreign import javascript unsafe "($1).length"
   jsArrayLength :: Array -> IO Int
 
@@ -55,14 +49,14 @@ foreign import javascript unsafe "$1.push($2)"
   jsPush :: Array -> JSVal -> IO ()
 
 jsArrayToList :: Array -> IO [JSVal]
-jsArrayToList jsArr = do
-  size <- jsArrayLength jsArr
+jsArrayToList javascriptArray = do
+  size <- jsArrayLength javascriptArray
   if size <= 0
     then pure []
-    else mapM (jsArrayAt jsArr) [0 .. size - 1]
+    else mapM (jsArrayAt javascriptArray) [0 .. size - 1]
 
 listToJSArray :: [JSVal] -> IO Array
-listToJSArray xs = do
-  arr <- jsEmptyArray
-  mapM_ (jsPush arr) xs
-  pure arr
+listToJSArray elements = do
+  javascriptArray <- jsEmptyArray
+  mapM_ (jsPush javascriptArray) elements
+  pure javascriptArray

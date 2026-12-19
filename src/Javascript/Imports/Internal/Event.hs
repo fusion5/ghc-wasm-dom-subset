@@ -1,5 +1,6 @@
 module Javascript.Imports.Internal.Event
-  ( module Javascript.Imports.Internal.Event,
+  ( Event (..),
+    jsEventPreventDefault,
   )
 where
 

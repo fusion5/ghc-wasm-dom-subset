@@ -1,5 +1,7 @@
 module Javascript.Imports.Internal.StreamReaderResult
-  ( module Javascript.Imports.Internal.StreamReaderResult,
+  ( StreamReaderResult (..),
+    jsStreamReaderResultDone,
+    jsStreamReaderResultValue,
   )
 where
 

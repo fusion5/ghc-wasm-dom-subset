@@ -10,7 +10,6 @@ import Control.Monad.Trans.Except (runExceptT, throwE)
 import Data.Aeson qualified as Aeson
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.Either (isLeft)
 import Data.Int (Int64)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
@@ -28,7 +27,7 @@ import Test.QuickCheck (Arbitrary (..), Property, ioProperty, (.&&.), (===))
 import Test.QuickCheck.Arbitrary.Generic (genericArbitrary, genericShrink)
 import Test.QuickCheck.Instances.ByteString ()
 import Test.QuickCheck.Instances.Text ()
-import TestUtils (shouldBeJust)
+import TestUtils (shouldBeJust, shouldBeLeft, shouldBeRight)
 
 -- Test-only DOM fixture helpers
 
@@ -62,20 +61,21 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       isJust found `shouldBe` True
       isNothing missing `shouldBe` True
 
-    it "finds elements by class name" $ do
-      setBodyHTML "<div id='root'><span class='item'>1</span><span class='item'>2</span><p class='other'>3</p></div>"
+    it "finds HTMLElements by class name and skips non-HTML elements" $ do
+      setBodyHTML "<div id='root'><span class='item'>1</span><svg class='item'></svg><span class='item'>2</span><p class='other'>3</p></div>"
       document <- jsDocument
       root <- jsGetElementById document "root" >>= shouldBeJust
       items <- jsGetElementsByClass root "item"
       length items `shouldBe` 2
 
-    it "sets innerHTML on an element" $ do
+    it "gets and sets innerHTML on an element" $ do
       setBodyHTML "<div id='container'></div>"
       document <- jsDocument
       container <- jsGetElementById document "container" >>= shouldBeJust
-      jsHTMLElementInnerHTML container "<p id='injected'>ok</p>"
+      jsSetHTMLElementInnerHTML container "<p id=\"injected\">ok</p>"
       injected <- jsGetElementById document "injected"
       isJust injected `shouldBe` True
+      jsGetHTMLElementInnerHTML container `shouldReturn` "<p id=\"injected\">ok</p>"
 
     it "distinguishes HTMLFormElement from other HTMLElements" $ do
       setBodyHTML "<form id='f'></form><div id='d'></div>"
@@ -94,12 +94,16 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       isNothing (checkIfHTMLInputElement divElement) `shouldBe` True
 
   describe "Attributes and properties" $ do
-    it "reads string attributes and returns Nothing when absent" $ do
+    it "reads, writes, and removes string attributes" $ do
       setBodyHTML "<div id='el' data-name='hello'></div>"
       document <- jsDocument
       element <- jsGetElementById document "el" >>= shouldBeJust
       jsGetAttributeString element "data-name" `shouldReturn` Just ("hello" :: Text)
       jsGetAttributeString element "data-missing" `shouldReturn` Nothing
+      jsSetAttributeString element "data-name" "updated"
+      jsGetAttributeString element "data-name" `shouldReturn` Just ("updated" :: Text)
+      jsRemoveAttribute element "data-name"
+      jsGetAttributeString element "data-name" `shouldReturn` Nothing
 
     it "reads and writes boolean string attributes" $ do
       setBodyHTML "<div id='el' data-flag='true'></div>"
@@ -110,7 +114,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       jsGetBoolAttributeString element "data-flag" `shouldReturn` Just False
       jsGetBoolAttributeString element "data-missing" `shouldReturn` Nothing
 
-    it "reads checkbox checked state" $ do
+    it "reads and writes checkbox checked state" $ do
       setBodyHTML "<input id='cb1' type='checkbox' checked /><input id='cb2' type='checkbox' />"
       document <- jsDocument
       checkedElement <- jsGetElementById document "cb1" >>= shouldBeJust
@@ -119,15 +123,19 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       uncheckedBox <- shouldBeJust $ checkIfHTMLInputElement uncheckedElement
       jsGetChecked checkedBox `shouldReturn` True
       jsGetChecked uncheckedBox `shouldReturn` False
+      jsSetChecked uncheckedBox True
+      jsGetChecked uncheckedBox `shouldReturn` True
 
-    {- CR: Only tests the valid base64 happy path; consider also testing invalid
-    base64 input and a missing attribute (both should return `Nothing`). -}
-    it "decodes base64 attributes" $ do
+    it "encodes and decodes base64 attributes and returns Nothing for invalid or missing values" $ do
       -- "hello" in base64 is "aGVsbG8="
-      setBodyHTML "<div id='el' data-b64='aGVsbG8='></div>"
+      setBodyHTML "<div id='el' data-b64='aGVsbG8=' data-bad='!!!not-base64!!!'></div>"
       document <- jsDocument
       element <- jsGetElementById document "el" >>= shouldBeJust
       jsGetAttributeBase64String element "data-b64" `shouldReturn` Just ("hello" :: ByteString)
+      jsGetAttributeBase64String element "data-bad" `shouldReturn` Nothing
+      jsGetAttributeBase64String element "data-missing" `shouldReturn` Nothing
+      jsSetAttributeBase64String element "data-written" "world"
+      jsGetAttributeBase64String element "data-written" `shouldReturn` Just ("world" :: ByteString)
 
   describe "Web Storage" $
     forM_ [("localStorage", jsLocalStorage), ("sessionStorage", jsSessionStorage)] $
@@ -185,8 +193,8 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
   describe "Binary, Crypto, Arrays, and JSON" $ do
     prop "round-trips arbitrary ByteStrings through JSUint8Array" $
       \bytes -> ioProperty $ do
-        uint8Array <- mkJSUint8Array bytes
-        roundTripped <- toByteString uint8Array
+        uint8Array <- byteStringToJSUint8Array bytes
+        roundTripped <- jsUint8ArrayToByteString uint8Array
         pure $ roundTripped === bytes
 
     it "generates random bytes of requested length" $ do
@@ -211,10 +219,13 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       javascriptArray <- toJSVal values
       fromJSVal @[Text] javascriptArray `shouldReturn` Just values
 
-    it "parses Aeson values into JS objects" $ do
-      rawObject <- aesonToJSValIO (Aeson.object ["greeting" Aeson..= ("hi" :: Text)])
+    it "round-trips Aeson values through JS objects" $ do
+      let expected = Aeson.object ["greeting" Aeson..= ("hi" :: Text)]
+      rawObject <- aesonToJSValIO expected
       object <- fromJSVal @Object rawObject >>= shouldBeJust
       getObjectField @Text object "greeting" `shouldReturn` Just "hi"
+      decoded <- jsValToAeson rawObject >>= shouldBeRight
+      decoded `shouldBe` expected
 
     it "reads updated object fields across mutations" $ do
       outerObject <- jsEmptyObject
@@ -252,21 +263,20 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     it "round-trips chunks through streamToJSStream and jsStreamToStream and releases reader lock" $ do
       let chunks = ["chunk1-", "chunk2-", "chunk3"] :: [ByteString]
       readableStream <- streamToJSStream (S.each chunks)
-      firstRead <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
-      fmap BS.concat firstRead `shouldBe` Right "chunk1-chunk2-chunk3"
+      firstRead <- runExceptT (S.toList_ $ jsStreamToStream readableStream) >>= shouldBeRight
+      BS.concat firstRead `shouldBe` "chunk1-chunk2-chunk3"
       -- Reader lock must have been released so acquiring a new reader succeeds
-      secondRead <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
-      secondRead `shouldBe` Right []
+      secondRead <- runExceptT (S.toList_ $ jsStreamToStream readableStream) >>= shouldBeRight
+      secondRead `shouldBe` []
 
-    {- CR: Only checks `isLeft result` without verifying that the `"boom"` error
-    message is preserved (which would also catch unintended double-wrapping). -}
     it "propagates stream errors into Left StreamError instead of throwing" $ do
       let failingStream = do
             S.yield ("partial" :: ByteString)
             lift $ throwE $ StreamError "boom"
       readableStream <- streamToJSStream failingStream
-      result <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
-      isLeft result `shouldBe` True
+      StreamError errorMessage <- runExceptT (S.toList_ $ jsStreamToStream readableStream) >>= shouldBeLeft
+      errorMessage `shouldSatisfy` T.isInfixOf "boom"
+      errorMessage `shouldSatisfy` (not . T.isInfixOf "StreamError")
 
     it "cancels a streamToJSStream cleanly" $ do
       readableStream <- streamToJSStream (S.each (["one", "two"] :: [ByteString]))

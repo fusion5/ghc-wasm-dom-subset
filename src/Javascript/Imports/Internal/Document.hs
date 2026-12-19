@@ -6,11 +6,11 @@ module Javascript.Imports.Internal.Document
 where
 
 import Data.Text (Text)
-import Data.Text qualified as T
 import GHC.Wasm
-import Javascript.Imports.Internal.HTMLElement (HTMLElement, mkHTMLElement)
+import Javascript.Imports.Internal.HTMLElement (HTMLElement)
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.Primitives (textToJSString)
 import Prelude
 
 newtype Document = Document {documentToObject :: Object}
@@ -34,4 +34,4 @@ foreign import javascript unsafe "($1).getElementById($2)"
 
 jsGetElementById :: Document -> Text -> IO (Maybe HTMLElement)
 jsGetElementById document elementId =
-  jsGetElementByIdJSVal document (toJSString $ T.unpack elementId) >>= mkHTMLElement
+  jsGetElementByIdJSVal document (textToJSString elementId) >>= fromJSVal

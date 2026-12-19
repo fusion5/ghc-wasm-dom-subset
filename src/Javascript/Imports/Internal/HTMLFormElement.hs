@@ -1,5 +1,7 @@
 module Javascript.Imports.Internal.HTMLFormElement
-  ( module Javascript.Imports.Internal.HTMLFormElement,
+  ( HTMLFormElement (..),
+    jsHTMLFormElementSubmit,
+    checkIfHTMLFormElement,
   )
 where
 
@@ -9,9 +11,7 @@ import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
 import Prelude
 
-{- CR: Upcast accessor `htmlFormElement` drops the `ToHTMLElement` suffix,
-which is asymmetric with `<type>ToObject` used across the other wrapper types. -}
-newtype HTMLFormElement = HTMLFormElement {htmlFormElement :: HTMLElement}
+newtype HTMLFormElement = HTMLFormElement {htmlFormElementToHTMLElement :: HTMLElement}
   deriving (ToJSVal)
 
 instance FromJSVal HTMLFormElement where
@@ -28,7 +28,7 @@ foreign import javascript unsafe "($1).submit()"
   jsHTMLFormElementSubmit :: HTMLFormElement -> IO ()
 
 checkIfHTMLFormElement :: HTMLElement -> Maybe HTMLFormElement
-checkIfHTMLFormElement (HTMLElement (Object jsValue)) =
-  if jsIsHTMLFormElement jsValue
-    then Just $ HTMLFormElement $ HTMLElement $ Object jsValue
+checkIfHTMLFormElement element@(HTMLElement (Object javascriptValue)) =
+  if jsIsHTMLFormElement javascriptValue
+    then Just $ HTMLFormElement element
     else Nothing

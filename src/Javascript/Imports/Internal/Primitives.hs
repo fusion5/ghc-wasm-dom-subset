@@ -1,5 +1,9 @@
+{-# OPTIONS_GHC -Wno-orphans #-}
+
 module Javascript.Imports.Internal.Primitives
-  ( module Javascript.Imports.Internal.Primitives,
+  ( textToJSString,
+    jsStringToText,
+    jsIsUndefined,
   )
 where
 
@@ -10,23 +14,23 @@ import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Prelude
 
+textToJSString :: Text -> JSString
+textToJSString = toJSString . T.unpack
+
+jsStringToText :: JSString -> Text
+jsStringToText = T.pack . fromJSString
+
+foreign import javascript unsafe "$1 === undefined"
+  jsIsUndefined :: JSVal -> Bool
+
 foreign import javascript unsafe "typeof $1 === 'string'"
   jsIsString :: JSVal -> Bool
 
 foreign import javascript unsafe "typeof $1 === 'boolean'"
   jsIsBoolean :: JSVal -> Bool
 
-{- CR: `jsToBoolean` is unused anywhere in the project (hidden from
-`-Wunused-top-binds` by the module self-export). -}
-foreign import javascript unsafe "Boolean($1)"
-  jsToBoolean :: JSVal -> Bool
-
-{- CR: Naming is inconsistent with `jsToInt`/`jsToInt64`/`jsToDouble` (likely
-because `jsToBoolean` was taken above). Also, these identity coercions on
-immutable JS primitives (`jsValToBool`, `jsToInt`, `jsToInt64`, `jsToDouble`)
-don't need `IO`. -}
 foreign import javascript unsafe "$1"
-  jsValToBool :: JSVal -> IO Bool
+  jsToBool :: JSVal -> Bool
 
 foreign import javascript unsafe "Boolean($1)"
   jsFromBool :: Bool -> IO JSVal
@@ -34,14 +38,12 @@ foreign import javascript unsafe "Boolean($1)"
 foreign import javascript unsafe "$1"
   jsFromInt :: Int -> IO JSVal
 
-{- CR: Worth adding a brief comment noting that `Int` is 32-bit on `wasm32`,
-since readers on 64-bit native GHC may wonder why `FromJSVal Int` checks the
-32-bit signed range. -}
+-- On wasm32, Haskell `Int` is 32-bit signed, so check the signed 32-bit integer range.
 foreign import javascript unsafe "typeof $1 === 'number' && Number.isInteger($1) && $1 >= -2147483648 && $1 <= 2147483647"
   jsIsInt32 :: JSVal -> Bool
 
 foreign import javascript unsafe "$1"
-  jsToInt :: JSVal -> IO Int
+  jsToInt :: JSVal -> Int
 
 foreign import javascript unsafe "$1"
   jsFromInt64 :: Int64 -> IO JSVal
@@ -50,7 +52,7 @@ foreign import javascript unsafe "typeof $1 === 'bigint' && $1 >= -9223372036854
   jsIsInt64 :: JSVal -> Bool
 
 foreign import javascript unsafe "$1"
-  jsToInt64 :: JSVal -> IO Int64
+  jsToInt64 :: JSVal -> Int64
 
 foreign import javascript unsafe "$1"
   jsFromDouble :: Double -> IO JSVal
@@ -59,7 +61,7 @@ foreign import javascript unsafe "typeof $1 === 'number'"
   jsIsNumber :: JSVal -> Bool
 
 foreign import javascript unsafe "$1"
-  jsToDouble :: JSVal -> IO Double
+  jsToDouble :: JSVal -> Double
 
 instance ToJSVal JSVal where
   toJSVal = pure
@@ -78,13 +80,13 @@ instance FromJSVal JSString where
         else Nothing
 
 instance ToJSVal Text where
-  toJSVal text = pure $ unwrapJSString $ toJSString $ T.unpack text
+  toJSVal = pure . unwrapJSString . textToJSString
 
 instance FromJSVal Text where
   fromJSVal value =
     pure $
       if jsIsString value
-        then Just $ T.pack $ fromJSString $ JSString value
+        then Just $ jsStringToText $ JSString value
         else Nothing
 
 instance ToJSVal Bool where
@@ -92,33 +94,37 @@ instance ToJSVal Bool where
 
 instance FromJSVal Bool where
   fromJSVal value =
-    if jsIsBoolean value
-      then Just <$> jsValToBool value
-      else pure Nothing
+    pure $
+      if jsIsBoolean value
+        then Just $ jsToBool value
+        else Nothing
 
 instance ToJSVal Int where
   toJSVal = jsFromInt
 
 instance FromJSVal Int where
   fromJSVal value =
-    if jsIsInt32 value
-      then Just <$> jsToInt value
-      else pure Nothing
+    pure $
+      if jsIsInt32 value
+        then Just $ jsToInt value
+        else Nothing
 
 instance ToJSVal Int64 where
   toJSVal = jsFromInt64
 
 instance FromJSVal Int64 where
   fromJSVal value =
-    if jsIsInt64 value
-      then Just <$> jsToInt64 value
-      else pure Nothing
+    pure $
+      if jsIsInt64 value
+        then Just $ jsToInt64 value
+        else Nothing
 
 instance ToJSVal Double where
   toJSVal = jsFromDouble
 
 instance FromJSVal Double where
   fromJSVal value =
-    if jsIsNumber value
-      then Just <$> jsToDouble value
-      else pure Nothing
+    pure $
+      if jsIsNumber value
+        then Just $ jsToDouble value
+        else Nothing

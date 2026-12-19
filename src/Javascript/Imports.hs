@@ -1,110 +1,136 @@
 module Javascript.Imports
-  ( JSUint8Array,
-    StreamError (..),
-    ReadableStream,
-    Crypto,
-    Document,
-    File,
-    HTMLElement,
-    HTMLFormElement,
-    HTMLInputElement,
-    Object,
-    Event,
-    Array,
-    aesonToJSValIO,
-    aesonToJSValString,
-    checkIfHTMLFormElement,
-    checkIfHTMLInputElement,
-    decodeJSString,
-    encodeJSString,
-    htmlFormElement,
-    htmlInputElement,
-    jsCrypto,
-    jsHTMLFormElementSubmit,
-    getRandomBytes,
-    jsAwait,
-    jsDocument,
-    jsEventPreventDefault,
-    jsFileStream,
+  ( -- * JavaScript value conversion
     ToJSVal (..),
     FromJSVal (..),
+    textToJSString,
+    jsStringToText,
+
+    -- * Objects & Arrays
+    Object,
+    jsEmptyObject,
     getObjectField,
     setObjectField,
-    jsCancelStream,
-    jsEmptyObject,
-    jsGetAttributeBase64String,
-    jsGetAttributeString,
-    jsGetChecked,
+    Array,
+    arrayToObject,
+
+    -- * Binary data
+    JSUint8Array,
+    uint8ArrayToObject,
+    byteStringToJSUint8Array,
+    jsUint8ArrayToByteString,
+
+    -- * DOM
+    Document,
+    documentToObject,
+    jsDocument,
     jsGetElementById,
+    HTMLElement,
+    htmlElementToObject,
     jsGetElementsByClass,
+    jsGetAttributeString,
+    jsSetAttributeString,
+    jsRemoveAttribute,
+    jsGetAttributeBase64String,
+    jsSetAttributeBase64String,
+    jsGetBoolAttributeString,
+    jsSetBoolAttributeString,
+    jsGetHTMLElementInnerHTML,
+    jsSetHTMLElementInnerHTML,
     jsHTMLElementAddEventListener,
     jsHTMLElementRemoveEventListener,
-    jsHTMLElementToObject,
-    jsHTMLElementInnerHTML,
-    jsJSONParse,
+    HTMLFormElement,
+    htmlFormElementToHTMLElement,
+    checkIfHTMLFormElement,
+    jsHTMLFormElementSubmit,
+    HTMLInputElement,
+    htmlInputElementToHTMLElement,
+    checkIfHTMLInputElement,
+    jsGetChecked,
+    jsSetChecked,
+
+    -- * Events
+    Event,
+    eventToObject,
+    jsEventPreventDefault,
+    EventListener,
+    mkEventListener,
+    mkPreventDefaultEventListener,
+    freeEventListener,
+
+    -- * Files & Web Streams
+    File,
+    fileToObject,
+    jsFileStream,
+    StreamError (..),
+    ReadableStream,
+    readableStreamToObject,
+    jsCancelStream,
     jsStreamToStream,
-    jsLog,
+    streamToJSStream,
+
+    -- * Web Storage
     Storage,
+    storageToObject,
     jsLocalStorage,
     jsSessionStorage,
     storageGet,
     storageSet,
     storageRemove,
     storageClear,
-    logErrorAndReturnNull,
-    logToConsole,
-    EventListener,
-    mkEventListener,
-    mkPreventDefaultEventListener,
-    freeEventListener,
-    mkJSUint8Array,
+
+    -- * Web Crypto
+    Crypto,
+    cryptoToObject,
+    jsCrypto,
+    getRandomBytes,
     randomUUID,
-    streamToJSStream,
-    toByteString,
-    jsGetBoolAttributeString,
-    jsSetBoolAttributeString,
+
+    -- * JSON / Aeson
+    decodeJSString,
+    encodeJSString,
+    jsJSONParse,
+    jsJSONStringify,
+    aesonToJSValIO,
+    aesonToJSValString,
+    jsValToAeson,
+
+    -- * Runtime helpers
+    jsAwait,
+    jsLog,
+    logToConsole,
   )
 where
 
-{- CR: Naming and export symmetry issues in the public API above:
-1. Inconsistent `js` prefix, even within the same subsystem: `jsLocalStorage`/`jsSessionStorage`
-   vs `storageGet`/`storageSet`, `jsEmptyObject` vs `getObjectField`/`setObjectField`,
-   `jsCrypto` vs `getRandomBytes`/`randomUUID`, `jsGetAttributeString` vs `getObjectField`.
-2. Inconsistent upcast exports: `jsHTMLElementToObject`, `htmlFormElement`, and
-   `htmlInputElement` are exported, while other `Object`-backed wrappers (`Document`,
-   `Crypto`, `Event`, `File`, `Array`, `Storage`, `ReadableStream`, `JSUint8Array`)
-   define `<type>ToObject` internally but don't export it. -}
 import Data.Aeson qualified as Aeson
 import Data.ByteArray.Encoding qualified as BAE
 import Data.ByteString (ByteString)
+import Data.Maybe (catMaybes)
 import Data.Text (Text)
-import Data.Text qualified as T
-import Data.Text.Encoding (encodeUtf8)
+import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import GHC.Wasm
 import Javascript.Imports.Internal
 import Prelude
 
-{- CR: `jsLog` calls `JSON.stringify`, so `logToConsole "hello"` logs `"hello"`
-with extra JSON quotes, and `jsLog` will throw on circular DOM objects or BigInts
-(`Int64`). Consider a dedicated `console.log($1)` import for `logToConsole`. -}
 logToConsole :: Text -> IO ()
-logToConsole = jsLog . unwrapJSString . toJSString . T.unpack
-
-{- CR: This helper feels application-specific and out of place in a general DOM
-subset library; it also returns `jsNull`, which isn't exported itself. -}
-logErrorAndReturnNull :: Text -> IO JSVal
-logErrorAndReturnNull errorMessage = logToConsole errorMessage >> pure jsNull
+logToConsole = jsConsoleLog . unwrapJSString . textToJSString
 
 jsGetElementsByClass :: HTMLElement -> Text -> IO [HTMLElement]
-jsGetElementsByClass element className =
-  htmlCollectionToList =<< jsGetElementsByClassName element (toJSString $ T.unpack className)
+jsGetElementsByClass element className = do
+  collection <- jsGetElementsByClassName element (textToJSString className)
+  rawElements <- htmlCollectionToList collection
+  catMaybes <$> mapM fromJSVal rawElements
 
-{- CR: Missing `jsSetAttributeString` (and `jsSetAttributeBase64String` /
-`jsRemoveAttribute`) counterparts, even though `jsGetBoolAttributeString` has
-`jsSetBoolAttributeString` and `jsSetHTMLElementAttribute` already exists internally. -}
 jsGetAttributeString :: HTMLElement -> Text -> IO (Maybe Text)
 jsGetAttributeString element attributeName =
-  jsGetHTMLElementAttribute element (toJSString $ T.unpack attributeName) >>= fromJSVal
+  jsGetHTMLElementAttribute element (textToJSString attributeName) >>= fromJSVal
+
+jsSetAttributeString :: HTMLElement -> Text -> Text -> IO ()
+jsSetAttributeString element attributeName value =
+  jsSetHTMLElementAttribute element (textToJSString attributeName) (textToJSString value)
+
+jsRemoveAttribute :: HTMLElement -> Text -> IO ()
+jsRemoveAttribute element attributeName =
+  jsRemoveHTMLElementAttribute element (textToJSString attributeName)
 
 jsGetAttributeBase64String :: HTMLElement -> Text -> IO (Maybe ByteString)
 jsGetAttributeBase64String element attributeName = do
@@ -114,33 +140,27 @@ jsGetAttributeBase64String element attributeName = do
     decodeBase64 text =
       either (const Nothing) Just $ BAE.convertFromBase BAE.Base64 $ encodeUtf8 text
 
-{- CR: Comment typo: should say "if the attribute doesn't exist" (not "element").
-Also, `(== "true")` treats any non-"true" string (including invalid values) as
-`Just False` — worth clarifying whether that's intentional or if only `"true"`/`"false"`
-should be accepted. -}
--- Return Nothing if the attribute doesn't exist, otherwise return the truth value.
+jsSetAttributeBase64String :: HTMLElement -> Text -> ByteString -> IO ()
+jsSetAttributeBase64String element attributeName bytes =
+  jsSetAttributeString element attributeName (decodeUtf8 (BAE.convertToBase BAE.Base64 bytes))
+
+-- Return Nothing if the attribute doesn't exist; otherwise return True for
+-- "true" and False for any other string value.
 jsGetBoolAttributeString :: HTMLElement -> Text -> IO (Maybe Bool)
 jsGetBoolAttributeString element attributeName =
   fmap (== "true") <$> jsGetAttributeString element attributeName
 
-{- CR: `toJSString $ T.unpack ...` (and `T.pack . fromJSString`) is repeated
-across many modules (`Document`, `Object`, `Storage`, `Primitives`, here).
-A small shared `textToJSString` / `jsStringToText` helper would cut down boilerplate. -}
 jsSetBoolAttributeString :: HTMLElement -> Text -> Bool -> IO ()
 jsSetBoolAttributeString element attributeName truth =
-  jsSetHTMLElementAttribute element (toJSString $ T.unpack attributeName) (unwrapJSString $ boolToJSString truth)
+  jsSetHTMLElementAttribute element (textToJSString attributeName) (boolToJSString truth)
   where
     boolToJSString True = "true"
     boolToJSString False = "false"
 
-{- CR: One-way Aeson -> `JSVal` conversion with no `jsValToAeson` counterpart
-(similarly, `jsJSONParse` is exported without `jsJSONStringify`). -}
--- This parses the Aeson value into a js object
+-- Parses the Aeson value into a JavaScript value via JSON.parse.
 aesonToJSValIO :: (Aeson.ToJSON a) => a -> IO JSVal
 aesonToJSValIO value = encodeJSString value >>= jsJSONParse
 
-{- CR: "hard-coded Javascript string" is misleading — this returns a JSON-encoded
-JavaScript string. -}
--- This leaves the Aeson value as a hard-coded Javascript string
+-- Encodes the Aeson value as a JSON-formatted JavaScript string.
 aesonToJSValString :: (Aeson.ToJSON a) => a -> IO JSVal
 aesonToJSValString value = unwrapJSString <$> encodeJSString value

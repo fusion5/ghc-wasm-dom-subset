@@ -10,10 +10,10 @@ module Javascript.Imports.Internal.Storage
 where
 
 import Data.Text (Text)
-import Data.Text qualified as T
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.Primitives (textToJSString)
 import Prelude
 
 newtype Storage = Storage {storageToObject :: Object}
@@ -47,28 +47,17 @@ foreign import javascript unsafe "($1).removeItem($2)"
 foreign import javascript unsafe "($1).clear()"
   jsStorageClear :: Storage -> IO ()
 
-{- CR: `jsIsStorageString` and the manual check in `storageGet` duplicate
-`jsIsString` and `FromJSVal Text` from `Javascript.Imports.Internal.Primitives`.
-`storageGet` can simply be `jsStorageGetItem storage (toJSString $ T.unpack key) >>= fromJSVal`
-(matching `jsGetAttributeString`). -}
-foreign import javascript unsafe "typeof $1 === 'string'"
-  jsIsStorageString :: JSVal -> Bool
-
 storageSet :: Storage -> Text -> Text -> IO ()
 storageSet storage key value =
-  jsStorageSetItem storage (toJSString $ T.unpack key) (toJSString $ T.unpack value)
+  jsStorageSetItem storage (textToJSString key) (textToJSString value)
 
 storageGet :: Storage -> Text -> IO (Maybe Text)
-storageGet storage key = do
-  rawValue <- jsStorageGetItem storage (toJSString $ T.unpack key)
-  pure $
-    if jsIsStorageString rawValue
-      then Just $ T.pack $ fromJSString $ JSString rawValue
-      else Nothing
+storageGet storage key =
+  jsStorageGetItem storage (textToJSString key) >>= fromJSVal
 
 storageRemove :: Storage -> Text -> IO ()
 storageRemove storage key =
-  jsStorageRemoveItem storage (toJSString $ T.unpack key)
+  jsStorageRemoveItem storage (textToJSString key)
 
 storageClear :: Storage -> IO ()
 storageClear = jsStorageClear

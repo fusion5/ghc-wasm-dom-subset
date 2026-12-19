@@ -1,6 +1,9 @@
 module Javascript.Imports.Internal.JSON
   ( decodeJSString,
     encodeJSString,
+    jsJSONParse,
+    jsJSONStringify,
+    jsValToAeson,
   )
 where
 
@@ -18,17 +21,20 @@ import Foreign.Ptr (Ptr)
 import GHC.Wasm
 import Prelude
 
-{- CR: `jsDecodeUtf8` and `jsEncodeUtf8Into` allocate a fresh `TextDecoder` /
-`TextEncoder` instance on every call. Both objects are stateless for non-streaming
-decode/encode, so reusing shared instances avoids unnecessary per-call allocations. -}
-foreign import javascript unsafe "(new TextDecoder('utf-8', {fatal: false})).decode(new Uint8Array(__exports.memory.buffer, $1, $2))"
+foreign import javascript unsafe "(globalThis.__ghcWasmTextDecoder ??= new TextDecoder('utf-8', {fatal: false})).decode(new Uint8Array(__exports.memory.buffer, $1, $2))"
   jsDecodeUtf8 :: Ptr CChar -> Int -> IO JSString
 
 foreign import javascript unsafe "($1).length"
   jsStringUtf16Length :: JSString -> IO Int
 
-foreign import javascript unsafe "(new TextEncoder()).encodeInto($1, new Uint8Array(__exports.memory.buffer, $2, $3)).written"
+foreign import javascript unsafe "(globalThis.__ghcWasmTextEncoder ??= new TextEncoder()).encodeInto($1, new Uint8Array(__exports.memory.buffer, $2, $3)).written"
   jsEncodeUtf8Into :: JSString -> Ptr Word8 -> Int -> IO Int
+
+foreign import javascript unsafe "JSON.parse($1)"
+  jsJSONParse :: JSString -> IO JSVal
+
+foreign import javascript unsafe "JSON.stringify($1)"
+  jsJSONStringify :: JSVal -> IO JSString
 
 jsStringToUtf8ByteString :: JSString -> IO ByteString
 jsStringToUtf8ByteString javascriptString = do
@@ -50,3 +56,7 @@ decodeJSString javascriptString = do
 encodeJSString :: (Aeson.ToJSON a) => a -> IO JSString
 encodeJSString value =
   utf8ByteStringToJSString $ BSL.toStrict $ Aeson.encode value
+
+jsValToAeson :: (Aeson.FromJSON a) => JSVal -> IO (Either Text a)
+jsValToAeson javascriptValue =
+  jsJSONStringify javascriptValue >>= decodeJSString

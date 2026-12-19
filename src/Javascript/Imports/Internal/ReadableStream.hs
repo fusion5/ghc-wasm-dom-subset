@@ -9,7 +9,7 @@ module Javascript.Imports.Internal.ReadableStream
   )
 where
 
-import Control.Exception (SomeException, catch, try)
+import Control.Exception (SomeException, catch, finally, try)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, runExceptT, throwE)
@@ -20,6 +20,7 @@ import Data.Text qualified as T
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.Primitives (textToJSString)
 import Javascript.Imports.Internal.StreamReader
   ( StreamReader (..),
     jsReaderRead,
@@ -29,7 +30,7 @@ import Javascript.Imports.Internal.StreamReaderResult
   ( jsStreamReaderResultDone,
     jsStreamReaderResultValue,
   )
-import Javascript.Imports.Internal.Uint8Array (JSUint8Array (..), mkJSUint8Array)
+import Javascript.Imports.Internal.Uint8Array (JSUint8Array (..), byteStringToJSUint8Array)
 import Prelude
 import Streaming.Prelude (Of, Stream, next, yield)
 
@@ -65,9 +66,7 @@ jsCancelStream readableStream = do
   () <- jsCancelStreamRaw readableStream
   pure ()
 
-{- CR: Consider writing `safe` explicitly (as `EventListener.hs` does) so it is
-obvious to readers that these callbacks are async and may await Promises. -}
-foreign import javascript "wrapper"
+foreign import javascript safe "wrapper"
   mkCallback :: (JSVal -> IO ()) -> IO JSVal
 
 foreign import javascript unsafe "$1.enqueue($2)"
@@ -79,10 +78,16 @@ foreign import javascript unsafe "$1.close()"
 foreign import javascript unsafe "$1.error($2)"
   jsError :: JSVal -> JSVal -> IO ()
 
-{- CR: If a consumer stops consuming this stream early (e.g. `S.take 1`) or
-throws an exception while consuming, `jsReaderReleaseLock` is never called and
-the underlying `ReadableStream` remains permanently locked. Document that the
-stream must be drained to completion, or manage the reader lock with a bracket/finalizer. -}
+foreign import javascript unsafe "new Error($1)"
+  jsNewError :: JSString -> IO JSVal
+
+-- | Converts a JavaScript 'ReadableStream' of @Uint8Array@ chunks into a Haskell
+-- 'Stream'.
+--
+-- The returned stream must be drained to completion (or until it errors) so
+-- that 'jsReaderReleaseLock' is called; stopping consumption early (e.g. via
+-- @S.take@) or aborting with an async exception will leave the underlying
+-- 'ReadableStream' locked.
 jsStreamToStream :: ReadableStream -> Stream (Of ByteString) (ExceptT StreamError IO) ()
 jsStreamToStream readableStream =
   liftIO (try @JSException $ jsReadableStreamReader readableStream)
@@ -139,32 +144,25 @@ streamToJSStream initialStream = do
       stepResult <- runExceptT $ next currentStream
       handleStepResult streamRef callbacksRef controller stepResult
 
-    handleStepResult streamRef callbacksRef controller (Left streamError) = do
-      jsError controller $ mkJSErrorValue streamError
-      releaseStreamCallbacks streamRef callbacksRef
-    handleStepResult streamRef callbacksRef controller (Right (Left ())) = do
+    handleStepResult streamRef callbacksRef controller (Left streamError) =
+      (mkJSErrorValue streamError >>= jsError controller)
+        `finally` releaseStreamCallbacks streamRef callbacksRef
+    handleStepResult streamRef callbacksRef controller (Right (Left ())) =
       jsClose controller
-      releaseStreamCallbacks streamRef callbacksRef
+        `finally` releaseStreamCallbacks streamRef callbacksRef
     handleStepResult streamRef _callbacksRef controller (Right (Right (chunk, nextStream))) = do
-      mkJSUint8Array chunk >>= jsEnqueue controller
+      byteStringToJSUint8Array chunk >>= jsEnqueue controller
       writeIORef streamRef nextStream
 
-    {- CR: If `jsError controller ...` itself throws (e.g., the stream was
-    cancelled or closed concurrently while `stepStream` was awaiting),
-    `releaseStreamCallbacks` will be skipped and the JSFFI callbacks will leak.
-    Using `finally` ensures callbacks are always freed. -}
     handleUnexpectedException ::
       IORef (Stream (Of ByteString) (ExceptT StreamError IO) ()) ->
       IORef (Maybe [JSVal]) ->
       JSVal ->
       SomeException ->
       IO ()
-    handleUnexpectedException streamRef callbacksRef controller exception = do
-      jsError controller $ mkJSErrorValue $ StreamError $ T.pack $ show exception
-      releaseStreamCallbacks streamRef callbacksRef
+    handleUnexpectedException streamRef callbacksRef controller exception =
+      (mkJSErrorValue (StreamError (T.pack (show exception))) >>= jsError controller)
+        `finally` releaseStreamCallbacks streamRef callbacksRef
 
-    {- CR: Using `show` passes `"StreamError \"...\""` as a plain JS string
-    rather than an `Error` instance (or the unwrapped `Text` message), which
-    also double-wraps the error when caught back in `jsStreamToStream`. -}
-    mkJSErrorValue :: StreamError -> JSVal
-    mkJSErrorValue = unwrapJSString . toJSString . show
+    mkJSErrorValue :: StreamError -> IO JSVal
+    mkJSErrorValue (StreamError message) = jsNewError (textToJSString message)

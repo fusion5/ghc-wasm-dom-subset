@@ -1,12 +1,19 @@
 module Javascript.Imports.Internal.Object
-  ( module Javascript.Imports.Internal.Object,
+  ( Object (..),
+    jsGetField,
+    jsSetField,
+    jsEmptyObject,
+    getField,
+    getObjectField,
+    setObjectField,
+    checkIfObject,
   )
 where
 
 import Data.Text (Text)
-import Data.Text qualified as T
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
+import Javascript.Imports.Internal.Primitives (jsIsUndefined, textToJSString)
 import Prelude
 
 -- A value that satisfies jsIsObject
@@ -30,12 +37,6 @@ foreign import javascript unsafe "{}"
 foreign import javascript unsafe "$1 !== null && (typeof $1 === 'object')"
   jsIsObject :: JSVal -> Bool
 
-{- CR: Module placement asymmetry: `jsIsUndefined` lives here in `Internal.Object`,
-while `jsIsNull` lives in `Internal.hs`. Both belong together (e.g. in `Internal.Primitives`
-or `Internal.JSVal` / `Internal.hs`). -}
-foreign import javascript unsafe "$1 === undefined"
-  jsIsUndefined :: JSVal -> Bool
-
 getField :: Object -> JSString -> IO (Maybe JSVal)
 getField object field = do
   value <- jsGetField object field
@@ -45,7 +46,7 @@ getField object field = do
 
 getObjectField :: (FromJSVal a) => Object -> Text -> IO (Maybe a)
 getObjectField object fieldName = do
-  maybeValue <- getField object (toJSString $ T.unpack fieldName)
+  maybeValue <- getField object (textToJSString fieldName)
   case maybeValue of
     Nothing -> pure Nothing
     Just value -> fromJSVal value
@@ -53,10 +54,10 @@ getObjectField object fieldName = do
 setObjectField :: (ToJSVal a) => Object -> Text -> a -> IO ()
 setObjectField object fieldName value = do
   javascriptValue <- toJSVal value
-  jsSetField object (toJSString $ T.unpack fieldName) javascriptValue
+  jsSetField object (textToJSString fieldName) javascriptValue
 
 checkIfObject :: JSVal -> Maybe Object
-checkIfObject jsValue =
-  if jsIsObject jsValue
-    then Just $ Object jsValue
+checkIfObject javascriptValue =
+  if jsIsObject javascriptValue
+    then Just $ Object javascriptValue
     else Nothing
