@@ -14,3 +14,9 @@ newtype StreamReader = StreamReader {unwrapStreamReader :: JSVal}
 -- although that's not the case in general.
 foreign import javascript safe "await $1.read()"
   jsReaderRead :: StreamReader -> IO StreamReaderResult
+
+foreign import javascript unsafe "$1.releaseLock()"
+  jsReaderReleaseLock :: StreamReader -> IO ()
+
+foreign import javascript safe "await $1.cancel()"
+  jsReaderCancel :: StreamReader -> IO ()

@@ -99,20 +99,8 @@ foreign import javascript unsafe "BigInt($1[$2])"
 foreign import javascript unsafe "$1"
   jsValToBool :: JSVal -> IO Bool
 
-foreign import javascript "wrapper"
-  mkCallback :: (JSVal -> IO ()) -> IO JSVal
-
-foreign import javascript unsafe "$1.enqueue($2)"
-  jsEnqueue :: JSVal -> JSUint8Array -> IO ()
-
-foreign import javascript unsafe "$1.close()"
-  jsClose :: JSVal -> IO ()
-
 foreign import javascript interruptible "return await $1;"
   jsAwait :: JSVal -> IO JSVal
-
-foreign import javascript unsafe "$1.error($2)"
-  jsError :: JSVal -> JSVal -> IO ()
 
 foreign import javascript unsafe "crypto.randomUUID()"
   jsRandomUUID :: IO JSString

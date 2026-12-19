@@ -27,6 +27,7 @@ module Javascript.Imports
     FromJSVal (..),
     getObjectField,
     setObjectField,
+    jsCancelStream,
     jsEmptyObject,
     jsGetAttributeBase64String,
     jsGetAttributeString,
@@ -77,14 +78,11 @@ where
 
 -- This exposes higher-level javascript imports and other glue code without JS* types
 
-import Control.Monad.IO.Class (liftIO)
-import Control.Monad.Trans.Except (ExceptT, runExceptT)
 import Data.Aeson qualified as Aeson
 import Data.ByteArray qualified as BA
 import Data.ByteArray.Encoding qualified as BAE
 import Data.ByteString (ByteString)
 import Data.ByteString.Char8 qualified as B8
-import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (encodeUtf8)
@@ -93,10 +91,6 @@ import Data.Word (Word16)
 import GHC.Wasm
 import Javascript.Imports.Internal
 import Prelude
-import Streaming.Prelude hiding (elem, map, mapMaybe, show, take)
-
-newtype StreamError = StreamError Text
-  deriving (Show, Eq)
 
 {-
 -- Naming scheme for getters: provide information in the name that's not available in the
@@ -165,59 +159,12 @@ getRandomBytes size =
   let byteCount = fromIntegral size
    in BA.create byteCount $ \bufferPointer -> jsGetRandom bufferPointer byteCount
 
-{- CR: `jsStreamToStream` never releases the reader lock (`reader.releaseLock()`)
-   on completion/exception, and never catches `JSException` into `ExceptT
-   StreamError IO` (so a rejected `reader.read()` escapes as an unhandled
-   exception rather than `Left (StreamError ...)`). -}
-jsStreamToStream :: ReadableStream -> Stream (Of ByteString) (ExceptT StreamError IO) ()
-jsStreamToStream jsReadableStream =
-  liftIO (jsReadableStreamReader jsReadableStream) >>= go
-  where
-    go jsReader = do
-      result <- liftIO $ jsReaderRead jsReader
-      done <- liftIO $ jsStreamReaderResultDone result
-      if done
-        then pure ()
-        else do
-          chunk <- liftIO $ toByteString =<< jsStreamReaderResultValue result
-          yield chunk
-          go jsReader
-
 randomUUID :: IO UUID.UUID
 randomUUID = do
   uuidString <- jsRandomUUID
   case UUID.fromASCIIBytes $ B8.pack $ fromJSString uuidString of
     Nothing -> error "the impossible happened, javascript generated an invalid UUID"
     Just uuid -> pure uuid
-
-{- CR: Memory leak: `jsStart`, `jsPull`, and `jsCancel` are JSFFI `"wrapper"`
-   callbacks that retain Haskell closures (and the `IORef`) forever unless
-   explicitly freed with `freeJSVal` (e.g. on `jsClose`, `jsError`, and inside
-   `cancelCallback`). -}
-streamToJSStream :: Stream (Of ByteString) (ExceptT StreamError IO) () -> IO ReadableStream
-streamToJSStream initialStream = do
-  st <- newIORef initialStream
-  jsStart <- mkCallback startCallback
-  jsPull <- mkCallback $ pullCallback st
-  jsCancel <- mkCallback cancelCallback
-  jsCreateStream jsStart jsPull jsCancel
-  where
-    startCallback _controller = pure ()
-    pullCallback :: IORef (Stream (Of ByteString) (ExceptT StreamError IO) ()) -> JSVal -> IO ()
-    pullCallback st controller = do
-      currentStream <- readIORef st
-      stepResult <- runExceptT $ next currentStream
-      case stepResult of
-        Left streamError -> do
-          logToConsole $ T.unwords ["Stream error!", T.pack (show streamError)]
-          jsError controller $ mkJSErrorValue streamError
-        Right (Left ()) -> jsClose controller
-        Right (Right (chunk, nextStream)) -> do
-          mkJSUint8Array chunk >>= jsEnqueue controller
-          writeIORef st nextStream
-    cancelCallback _reason = pure ()
-    mkJSErrorValue :: StreamError -> JSVal
-    mkJSErrorValue = unwrapJSString . toJSString . show
 
 logToConsole :: Text -> IO ()
 logToConsole = jsLog . unwrapJSString . toJSString . T.unpack

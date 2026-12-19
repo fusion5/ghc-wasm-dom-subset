@@ -4,10 +4,12 @@ module Spec
 where
 
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
-import Control.Monad.Trans.Except (runExceptT)
+import Control.Monad.Trans.Class (lift)
+import Control.Monad.Trans.Except (runExceptT, throwE)
 import Data.Aeson qualified as Aeson
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
+import Data.Either (isLeft)
 import Data.Int (Int64)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
@@ -200,11 +202,28 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     prop "round-trips [Int]" $ roundTripJSVal @[Int]
 
   describe "Web Streams" $ do
-    it "round-trips chunks through streamToJSStream and jsStreamToStream" $ do
+    it "round-trips chunks through streamToJSStream and jsStreamToStream and releases reader lock" $ do
       let chunks = ["chunk1-", "chunk2-", "chunk3"] :: [ByteString]
-      jsStream <- streamToJSStream (S.each chunks)
-      res <- runExceptT $ S.toList_ $ jsStreamToStream jsStream
-      fmap BS.concat res `shouldBe` Right "chunk1-chunk2-chunk3"
+      readableStream <- streamToJSStream (S.each chunks)
+      firstRead <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
+      fmap BS.concat firstRead `shouldBe` Right "chunk1-chunk2-chunk3"
+      -- Reader lock must have been released so acquiring a new reader succeeds
+      secondRead <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
+      secondRead `shouldBe` Right []
+
+    it "propagates stream errors into Left StreamError instead of throwing" $ do
+      let failingStream = do
+            S.yield ("partial" :: ByteString)
+            lift $ throwE $ StreamError "boom"
+      readableStream <- streamToJSStream failingStream
+      result <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
+      isLeft result `shouldBe` True
+
+    it "cancels a streamToJSStream cleanly" $ do
+      readableStream <- streamToJSStream (S.each (["one", "two"] :: [ByteString]))
+      jsCancelStream readableStream
+      readAfterCancel <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
+      readAfterCancel `shouldBe` Right []
 
   describe "GHC.Wasm JSON JSString encoding" $ do
     prop "round-trips Int values" $ roundTripJSON @Int
