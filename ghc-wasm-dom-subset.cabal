@@ -57,6 +57,7 @@ library
   other-modules:
     Javascript.Imports.Internal
     Javascript.Imports.Internal.Array
+    Javascript.Imports.Internal.Crypto
     Javascript.Imports.Internal.Document
     Javascript.Imports.Internal.Event
     Javascript.Imports.Internal.EventListener
@@ -82,7 +83,6 @@ library
     , streaming
     , text
     , transformers
-    , uuid-types
 
   if !arch(wasm32)
     ghc-options: -fplugin=GHC.Wasm.FFI.Plugin
@@ -120,6 +120,7 @@ test-suite ghc-wasm-dom-subset-test
   other-modules:
     LeakSpec
     Spec
+
   build-depends:
     , aeson
     , base
@@ -133,7 +134,6 @@ test-suite ghc-wasm-dom-subset-test
     , streaming
     , text
     , transformers
-    , uuid-types
 
   if arch(wasm32)
     cpp-options: -DWASM

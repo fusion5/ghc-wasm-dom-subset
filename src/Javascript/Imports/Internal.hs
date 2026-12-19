@@ -10,9 +10,9 @@ where
 import Data.Int (Int64)
 import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Word (Word64, Word8)
-import Foreign.Ptr (Ptr)
+import Data.Word (Word64)
 import Javascript.Imports.Internal.Array as Exports
+import Javascript.Imports.Internal.Crypto as Exports
 import Javascript.Imports.Internal.Document as Exports
 import Javascript.Imports.Internal.Event as Exports
 import Javascript.Imports.Internal.EventListener as Exports
@@ -58,17 +58,11 @@ foreign import javascript unsafe "{ console.log(JSON.stringify($1, null, 2)); }"
 foreign import javascript safe "new Promise(resolve => setTimeout(resolve, 1000))"
   jsWait :: IO ()
 
-foreign import javascript unsafe "crypto.getRandomValues(new Uint8Array(__exports.memory.buffer, $1, $2))"
-  jsGetRandom :: Ptr Word8 -> Int -> IO ()
-
 foreign import javascript unsafe "$1"
   jsValToBool :: JSVal -> IO Bool
 
 foreign import javascript interruptible "return await $1;"
   jsAwait :: JSVal -> IO JSVal
-
-foreign import javascript unsafe "crypto.randomUUID()"
-  jsRandomUUID :: IO JSString
 
 foreign import javascript unsafe "$1"
   jsWord64ToVal :: Word64 -> IO JSVal

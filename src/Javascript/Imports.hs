@@ -2,6 +2,7 @@ module Javascript.Imports
   ( JSUint8Array,
     StreamError (..),
     ReadableStream,
+    Crypto,
     Document,
     File,
     HTMLElement,
@@ -15,6 +16,7 @@ module Javascript.Imports
     decodeJSString,
     encodeJSString,
     htmlFormElement,
+    jsCrypto,
     jsHTMLFormElementSubmit,
     getRandomBytes,
     jsAwait,
@@ -32,7 +34,6 @@ module Javascript.Imports
     jsGetChecked,
     jsGetElementById,
     jsGetElementsByClass,
-    jsGetUUIDAttributeASCIIString,
     jsHTMLElementAddEventListener,
     jsHTMLElementRemoveEventListener,
     jsHTMLElementToObject,
@@ -73,30 +74,14 @@ where
 -- This exposes higher-level javascript imports and other glue code without JS* types
 
 import Data.Aeson qualified as Aeson
-import Data.ByteArray qualified as BA
 import Data.ByteArray.Encoding qualified as BAE
 import Data.ByteString (ByteString)
-import Data.ByteString.Char8 qualified as B8
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (encodeUtf8)
-import Data.UUID.Types qualified as UUID
-import Data.Word (Word16)
 import GHC.Wasm
 import Javascript.Imports.Internal
 import Prelude
-
-getRandomBytes :: (BA.ByteArray a) => Word16 -> IO a
-getRandomBytes size =
-  let byteCount = fromIntegral size
-   in BA.create byteCount $ \bufferPointer -> jsGetRandom bufferPointer byteCount
-
-randomUUID :: IO UUID.UUID
-randomUUID = do
-  uuidString <- jsRandomUUID
-  case UUID.fromASCIIBytes $ B8.pack $ fromJSString uuidString of
-    Nothing -> error "the impossible happened, javascript generated an invalid UUID"
-    Just uuid -> pure uuid
 
 logToConsole :: Text -> IO ()
 logToConsole = jsLog . unwrapJSString . toJSString . T.unpack
@@ -111,10 +96,6 @@ jsGetElementsByClass element className =
 jsGetAttributeString :: HTMLElement -> Text -> IO (Maybe Text)
 jsGetAttributeString element attributeName =
   jsGetHTMLElementAttribute element (toJSString $ T.unpack attributeName) >>= fromJSVal
-
-jsGetUUIDAttributeASCIIString :: HTMLElement -> Text -> IO (Maybe UUID.UUID)
-jsGetUUIDAttributeASCIIString element attributeName =
-  (>>= UUID.fromText) <$> jsGetAttributeString element attributeName
 
 jsGetAttributeBase64String :: HTMLElement -> Text -> IO (Maybe ByteString)
 jsGetAttributeBase64String element attributeName = do

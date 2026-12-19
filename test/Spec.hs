@@ -14,7 +14,7 @@ import Data.Either (isLeft)
 import Data.Int (Int64)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
-import Data.UUID.Types qualified as UUID
+import Data.Text qualified as T
 import Data.Word (Word16)
 import GHC.Generics (Generic)
 import GHC.Wasm
@@ -116,13 +116,6 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       Just element <- jsGetElementById document "el"
       jsGetAttributeBase64String element "data-b64" `shouldReturn` Just ("hello" :: ByteString)
 
-    it "parses UUID attributes" $ do
-      let expected = UUID.fromString "550e8400-e29b-41d4-a716-446655440000"
-      setBodyHTML "<div id='el' data-id='550e8400-e29b-41d4-a716-446655440000'></div>"
-      document <- jsDocument
-      Just element <- jsGetElementById document "el"
-      jsGetUUIDAttributeASCIIString element "data-id" `shouldReturn` expected
-
   describe "Web Storage" $
     forM_ [("localStorage", jsLocalStorage), ("sessionStorage", jsSessionStorage)] $
       \(storageName, getStorage) ->
@@ -184,17 +177,21 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
         pure $ roundTripped === bytes
 
     it "generates random bytes of requested length" $ do
-      emptyBytes :: ByteString <- getRandomBytes 0
+      crypto <- jsCrypto
+      emptyBytes :: ByteString <- getRandomBytes crypto 0
       BS.length emptyBytes `shouldBe` 0
-      bytes :: ByteString <- getRandomBytes 32
+      bytes :: ByteString <- getRandomBytes crypto 32
       BS.length bytes `shouldBe` 32
-      maxBytes :: ByteString <- getRandomBytes (maxBound :: Word16)
+      maxBytes :: ByteString <- getRandomBytes crypto (maxBound :: Word16)
       BS.length maxBytes `shouldBe` fromIntegral (maxBound :: Word16)
 
-    it "generates distinct random UUIDs" $ do
-      u1 <- randomUUID
-      u2 <- randomUUID
-      u1 `shouldNotBe` u2
+    it "generates distinct random UUID strings" $ do
+      crypto <- jsCrypto
+      firstUuid <- randomUUID crypto
+      secondUuid <- randomUUID crypto
+      T.length firstUuid `shouldBe` 36
+      T.length secondUuid `shouldBe` 36
+      firstUuid `shouldNotBe` secondUuid
 
     it "round-trips JS arrays" $ do
       let values = ["a", "b", "c"] :: [Text]
