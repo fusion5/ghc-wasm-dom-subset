@@ -1,9 +1,19 @@
 module GHC.Wasm.Prim
-  ( module GHC.Wasm.Prim,
+  ( JSVal (..),
+    JSString (..),
+    JSException (..),
+    WouldBlockException (..),
+    freeJSVal,
+    fromJSString,
+    isJSFFIUsed,
+    mkWeakJSVal,
+    toJSString,
   )
 where
 
-import Prelude (String, error)
+import Control.Exception (Exception)
+import Prelude (Bool (..), IO, Maybe, Show (..), String, error)
+import System.Mem.Weak (Weak)
 
 -- | These are left here to emulate WASM to maintain HLS functionality
 
@@ -30,19 +40,33 @@ mkWeakJSVal ::
 toJSString :: String -> JSString
 -}
 
-{- CR: Stub out the remaining `GHC.Wasm.Prim` API (`freeJSVal`, `mkWeakJSVal`,
-   `WouldBlockException`, and `newtype JSException = JSException JSVal` with
-   `Show`/`Exception` instances). Without `freeJSVal` and `Exception JSException`
-   here, `src/` cannot free JS callback wrappers or catch JS exceptions while
-   staying compatible with native builds / HLS. -}
 data JSVal = JSVal
 
 newtype JSString = JSString JSVal
 
-data JSException = JSException
+newtype JSException = JSException JSVal
 
-toJSString :: String -> JSString
-toJSString _ = error "toJSString :: String -> JSString"
+instance Show JSException where
+  show _ = error "show :: JSException -> String"
+
+instance Exception JSException
+
+newtype WouldBlockException = WouldBlockException String
+  deriving (Show)
+
+instance Exception WouldBlockException
+
+freeJSVal :: JSVal -> IO ()
+freeJSVal _ = error "freeJSVal :: JSVal -> IO ()"
 
 fromJSString :: JSString -> String
 fromJSString _ = error "fromJSString :: JSString -> String"
+
+isJSFFIUsed :: Bool
+isJSFFIUsed = False
+
+mkWeakJSVal :: JSVal -> Maybe (IO ()) -> IO (Weak JSVal)
+mkWeakJSVal _ _ = error "mkWeakJSVal :: JSVal -> Maybe (IO ()) -> IO (Weak JSVal)"
+
+toJSString :: String -> JSString
+toJSString _ = error "toJSString :: String -> JSString"
