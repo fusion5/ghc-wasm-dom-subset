@@ -256,10 +256,9 @@ jsGetAttributeBase64String e attributeName = do
    `jsCastToJSUint8Array` (which copies via `new Uint8Array(...)` and throws on
    non-iterable JS values). -}
 jsGetAttributeArray :: Object -> Text -> IO (Maybe ByteString)
-jsGetAttributeArray o attributeName =
+jsGetAttributeArray object attributeName = do
+  uint8Array <- getField object (toJSString $ T.unpack attributeName)
   forM uint8Array $ toByteString . jsCastToJSUint8Array
-  where
-    uint8Array = getField o (toJSString $ T.unpack attributeName)
 
 -- Return Nothing if the element doesn't exist, otherwise return the truth value.
 jsGetBoolAttributeString :: HTMLElement -> Text -> Maybe Bool

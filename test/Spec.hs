@@ -161,6 +161,16 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       property <- jsProperty jsObj "greeting"
       jsValToString property `shouldBe` "hi"
 
+    it "reads updated object fields across mutations" $ do
+      outerValue <- aesonToJSValIO (Aeson.object [])
+      innerValue <- aesonToJSValIO (Aeson.object ["key" Aeson..= ("value" :: Text)])
+      Just outerObject <- pure $ checkIfObject outerValue
+      beforeMutation <- jsGetFieldObject outerObject "nested"
+      isNothing beforeMutation `shouldBe` True
+      jsSetField outerObject "nested" innerValue
+      afterMutation <- jsGetFieldObject outerObject "nested"
+      isJust afterMutation `shouldBe` True
+
   describe "Web Streams" $ do
     it "round-trips chunks through streamToJSStream and jsStreamToStream" $ do
       let chunks = ["chunk1-", "chunk2-", "chunk3"] :: [ByteString]
