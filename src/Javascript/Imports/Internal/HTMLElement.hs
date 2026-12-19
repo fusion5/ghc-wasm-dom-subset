@@ -47,9 +47,6 @@ foreign import javascript unsafe "($1).getAttribute($2)"
 foreign import javascript unsafe "($1).setAttribute($2, $3)"
   jsSetHTMLElementAttribute :: HTMLElement -> JSString -> JSVal -> IO ()
 
--- TODO: This should go into HTMLInputElement
-foreign import javascript unsafe "($1).checked"
-  jsChecked :: HTMLElement -> IO JSVal
-
-foreign import javascript unsafe "($1).innerHTML = $2"
-  jsHTMLElementInnerHTML :: HTMLElement -> JSString -> IO ()
+jsHTMLElementInnerHTML :: HTMLElement -> JSString -> IO ()
+jsHTMLElementInnerHTML element html =
+  jsSetField (jsHTMLElementToObject element) "innerHTML" (unwrapJSString html)

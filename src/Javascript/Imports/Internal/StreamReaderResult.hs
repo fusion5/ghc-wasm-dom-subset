@@ -5,7 +5,7 @@ where
 
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (ToJSVal (..))
-import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.Object (Object (..), jsGetField)
 import Prelude
 
 newtype StreamReaderResult = StreamReaderResult {streamReaderResultToObject :: Object}
@@ -14,5 +14,6 @@ newtype StreamReaderResult = StreamReaderResult {streamReaderResultToObject :: O
 foreign import javascript unsafe "$1.done"
   jsStreamReaderResultDone :: StreamReaderResult -> IO Bool
 
-foreign import javascript unsafe "$1.value"
-  jsStreamReaderResultValue :: StreamReaderResult -> IO JSVal
+jsStreamReaderResultValue :: StreamReaderResult -> IO JSVal
+jsStreamReaderResultValue result =
+  jsGetField (streamReaderResultToObject result) "value"
