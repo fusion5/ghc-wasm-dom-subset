@@ -12,7 +12,6 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Word (Word64, Word8)
 import Foreign.Ptr (Ptr)
-import Foreign.StablePtr
 import Javascript.Imports.Internal.Array as Exports
 import Javascript.Imports.Internal.Event as Exports
 import Javascript.Imports.Internal.EventListener as Exports
@@ -24,6 +23,7 @@ import Javascript.Imports.Internal.JSON as Exports
 import Javascript.Imports.Internal.JSVal as Exports
 import Javascript.Imports.Internal.Object as Exports
 import Javascript.Imports.Internal.ReadableStream as Exports
+import Javascript.Imports.Internal.Storage as Exports
 import Javascript.Imports.Internal.StreamReader as Exports
 import Javascript.Imports.Internal.StreamReaderResult as Exports
 import Javascript.Imports.Internal.Uint8Array as Exports
@@ -35,12 +35,6 @@ import Prelude
 -- https://github.com/konn/ghc-wasm-earthly/blob/main/web-sys-hs/src/GHC/Wasm/Web/ReadableStream.hs
 -- https://github.com/konn/ghc-wasm-earthly/tree/main/web-sys-hs
 -- https://github.com/konn/ghc-wasm-earthly/tree/main/ghc-wasm-jsobjects
-
-foreign import javascript unsafe "return $1;"
-  jsPointer :: forall a. StablePtr a -> IO JSVal
-
-foreign import javascript unsafe "return $1;"
-  jsToPointer :: forall a. JSVal -> IO (StablePtr a)
 
 foreign import javascript unsafe "return null;"
   jsNull :: JSVal
@@ -65,24 +59,6 @@ foreign import javascript safe "new Promise(resolve => setTimeout(resolve, 1000)
 
 foreign import javascript unsafe "crypto.getRandomValues(new Uint8Array(__exports.memory.buffer, $1, $2))"
   jsGetRandom :: Ptr Word8 -> Int -> IO ()
-
-foreign import javascript unsafe "sessionStorage.setItem($1, $2)"
-  jsSessionStoreSet :: JSString -> JSString -> IO ()
-
-foreign import javascript unsafe "sessionStorage.getItem($1)"
-  jsSessionStoreGet :: JSString -> IO JSVal
-
-foreign import javascript unsafe "sessionStorage.removeItem($1)"
-  jsSessionStoreRemove :: JSString -> IO ()
-
-foreign import javascript unsafe "localStorage.setItem($1, $2)"
-  jsLocalStoreSet :: JSString -> JSString -> IO ()
-
-foreign import javascript unsafe "localStorage.getItem($1)"
-  jsLocalStoreGet :: JSString -> IO JSVal
-
-foreign import javascript unsafe "localStorage.removeItem($1)"
-  jsLocalStoreRemove :: JSString -> IO ()
 
 foreign import javascript unsafe "$1"
   jsValToBool :: JSVal -> IO Bool

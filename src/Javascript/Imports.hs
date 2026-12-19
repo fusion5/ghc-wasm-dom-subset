@@ -36,21 +36,20 @@ module Javascript.Imports
     jsHTMLElementToObject,
     jsHTMLElementInnerHTML,
     jsJSONParse,
-    jsPointer,
     jsStreamToStream,
-    jsToPointer,
     jsLog,
-    localStoreGet,
-    localStoreRemove,
-    localStoreSet,
+    Storage,
+    jsLocalStorage,
+    jsSessionStorage,
+    storageGet,
+    storageSet,
+    storageRemove,
+    storageClear,
     logErrorAndReturnNull,
     logToConsole,
     mkEventListener,
     mkJSUint8Array,
     randomUUID,
-    sessionStoreGet,
-    sessionStoreRemove,
-    sessionStoreSet,
     streamToJSStream,
     toByteString,
     jsGetBoolAttributeString,
@@ -81,37 +80,6 @@ import Data.Word (Word16)
 import GHC.Wasm
 import Javascript.Imports.Internal
 import Prelude
-
-{- CR: Two issues with `localStore*` and `sessionStore*`:
-   1. `B8.unpack` / `B8.pack` treats bytes as Latin-1 chars, which corrupts
-      UTF-8 or arbitrary binary `ByteString` values across JS UTF-16 strings.
-      Prefer `Text` (or Base64-encoded `ByteString`).
-   2. `localStore*` and `sessionStore*` are duplicated; unify them behind a
-      `Storage` newtype (`localStorage` / `sessionStorage`) with `storageGet`,
-      `storageSet`, `storageRemove`. -}
-localStoreSet :: Text -> ByteString -> IO ()
-localStoreSet key value =
-  jsLocalStoreSet (toJSString $ T.unpack key) (toJSString (B8.unpack value))
-
-localStoreGet :: Text -> IO (Maybe ByteString)
-localStoreGet key = do
-  maybeText <- jsLocalStoreGet (toJSString $ T.unpack key) >>= fromJSVal @Text
-  pure $ fmap (B8.pack . T.unpack) maybeText
-
-localStoreRemove :: Text -> IO ()
-localStoreRemove = jsLocalStoreRemove . toJSString . T.unpack
-
-sessionStoreSet :: Text -> ByteString -> IO ()
-sessionStoreSet key value =
-  jsSessionStoreSet (toJSString $ T.unpack key) (toJSString (B8.unpack value))
-
-sessionStoreGet :: Text -> IO (Maybe ByteString)
-sessionStoreGet key = do
-  maybeText <- jsSessionStoreGet (toJSString $ T.unpack key) >>= fromJSVal @Text
-  pure $ fmap (B8.pack . T.unpack) maybeText
-
-sessionStoreRemove :: Text -> IO ()
-sessionStoreRemove = jsSessionStoreRemove . toJSString . T.unpack
 
 getRandomBytes :: (BA.ByteArray a) => Word16 -> IO a
 getRandomBytes size =

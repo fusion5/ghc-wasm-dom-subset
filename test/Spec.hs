@@ -4,6 +4,7 @@ module Spec
 where
 
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
+import Control.Monad (forM_)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (runExceptT, throwE)
 import Data.Aeson qualified as Aeson
@@ -23,7 +24,7 @@ import Prelude
 import Streaming.Prelude qualified as S
 import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
-import Test.QuickCheck (Arbitrary (..), Property, ioProperty, (===))
+import Test.QuickCheck (Arbitrary (..), Property, ioProperty, (.&&.), (===))
 import Test.QuickCheck.Arbitrary.Generic (genericArbitrary, genericShrink)
 import Test.QuickCheck.Instances.ByteString ()
 import Test.QuickCheck.Instances.Text ()
@@ -33,11 +34,13 @@ import Test.QuickCheck.Instances.Text ()
 foreign import javascript unsafe "document.body.innerHTML = $1"
   setBodyHTML :: JSString -> IO ()
 
-foreign import javascript unsafe "localStorage.clear(); sessionStorage.clear();"
-  clearStorage :: IO ()
-
 foreign import javascript unsafe "document.getElementById($1).dispatchEvent(new Event($2, { cancelable: true }))"
   dispatchEventById :: JSString -> JSString -> IO Bool
+
+clearStorage :: IO ()
+clearStorage = do
+  jsLocalStorage >>= storageClear
+  jsSessionStorage >>= storageClear
 
 spec :: Spec
 spec = before_ (setBodyHTML "" >> clearStorage) $ do
@@ -112,20 +115,26 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       Just element <- jsGetElementById document "el"
       jsGetUUIDAttributeASCIIString element "data-id" `shouldReturn` expected
 
-  describe "Web Storage" $ do
-    it "sets, gets, and removes localStorage entries" $ do
-      localStoreGet "k" `shouldReturn` Nothing
-      localStoreSet "k" "value-1"
-      localStoreGet "k" `shouldReturn` Just "value-1"
-      localStoreRemove "k"
-      localStoreGet "k" `shouldReturn` Nothing
+  describe "Web Storage" $
+    forM_ [("localStorage", jsLocalStorage), ("sessionStorage", jsSessionStorage)] $
+      \(storageName, getStorage) ->
+        describe storageName $ do
+          prop "sets, gets, and removes arbitrary Text keys and values" $
+            \(key :: Text, value :: Text) -> ioProperty $ do
+              storage <- getStorage
+              storageSet storage key value
+              stored <- storageGet storage key
+              storageRemove storage key
+              afterRemove <- storageGet storage key
+              pure $ (stored === Just value) .&&. (afterRemove === Nothing)
 
-    it "sets, gets, and removes sessionStorage entries" $ do
-      sessionStoreGet "k" `shouldReturn` Nothing
-      sessionStoreSet "k" "value-2"
-      sessionStoreGet "k" `shouldReturn` Just "value-2"
-      sessionStoreRemove "k"
-      sessionStoreGet "k" `shouldReturn` Nothing
+          it "clears stored entries" $ do
+            storage <- getStorage
+            storageSet storage "first" "one"
+            storageSet storage "second" "two"
+            storageClear storage
+            storageGet storage "first" `shouldReturn` Nothing
+            storageGet storage "second" `shouldReturn` Nothing
 
   describe "Events" $ do
     it "invokes a registered EventListener when an event is dispatched" $ do
@@ -140,7 +149,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
   describe "Binary, Crypto, Arrays, and JSON" $ do
     prop "round-trips arbitrary ByteStrings through JSUint8Array" $
-      \bytes  -> ioProperty $ do
+      \bytes -> ioProperty $ do
         uint8Array <- mkJSUint8Array bytes
         roundTripped <- toByteString uint8Array
         pure $ roundTripped === bytes
