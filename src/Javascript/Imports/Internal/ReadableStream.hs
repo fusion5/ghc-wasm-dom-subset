@@ -77,45 +77,34 @@ jsStreamToStream :: ReadableStream -> Stream (Of ByteString) (ExceptT StreamErro
 jsStreamToStream readableStream =
   liftIO (try @JSException $ jsReadableStreamReader readableStream)
     >>= either failWithJSException readStreamChunks
+  where
+    readStreamChunks reader =
+      liftIO (readNextValue reader) >>= handleReadResult reader
 
-readStreamChunks :: StreamReader -> Stream (Of ByteString) (ExceptT StreamError IO) ()
-readStreamChunks reader =
-  liftIO (readNextValue reader) >>= handleReadResult reader
+    readNextValue reader = try @JSException $ do
+      result <- jsReaderRead reader
+      isDone <- jsStreamReaderResultDone result
+      if isDone
+        then pure Nothing
+        else Just <$> jsStreamReaderResultValue result
 
-readNextValue :: StreamReader -> IO (Either JSException (Maybe JSVal))
-readNextValue reader = try @JSException $ do
-  result <- jsReaderRead reader
-  isDone <- jsStreamReaderResultDone result
-  if isDone
-    then pure Nothing
-    else Just <$> jsStreamReaderResultValue result
+    handleReadResult reader (Left exception) = do
+      liftIO $ jsReaderReleaseLock reader
+      failWithJSException exception
+    handleReadResult reader (Right Nothing) =
+      liftIO $ jsReaderReleaseLock reader
+    handleReadResult reader (Right (Just rawValue)) =
+      liftIO (fromJSVal @ByteString rawValue) >>= handleChunk reader
 
-handleReadResult ::
-  StreamReader ->
-  Either JSException (Maybe JSVal) ->
-  Stream (Of ByteString) (ExceptT StreamError IO) ()
-handleReadResult reader (Left exception) = do
-  liftIO $ jsReaderReleaseLock reader
-  failWithJSException exception
-handleReadResult reader (Right Nothing) =
-  liftIO $ jsReaderReleaseLock reader
-handleReadResult reader (Right (Just rawValue)) =
-  liftIO (fromJSVal @ByteString rawValue) >>= handleChunk reader
+    handleChunk reader Nothing = do
+      liftIO $ jsReaderReleaseLock reader
+      lift $ throwE $ StreamError "ReadableStream yielded a non-Uint8Array chunk"
+    handleChunk reader (Just chunk) = do
+      yield chunk
+      readStreamChunks reader
 
-handleChunk ::
-  StreamReader ->
-  Maybe ByteString ->
-  Stream (Of ByteString) (ExceptT StreamError IO) ()
-handleChunk reader Nothing = do
-  liftIO $ jsReaderReleaseLock reader
-  lift $ throwE $ StreamError "ReadableStream yielded a non-Uint8Array chunk"
-handleChunk reader (Just chunk) = do
-  yield chunk
-  readStreamChunks reader
-
-failWithJSException :: JSException -> Stream (Of ByteString) (ExceptT StreamError IO) ()
-failWithJSException exception =
-  lift $ throwE $ StreamError $ T.pack $ show exception
+    failWithJSException exception =
+      lift $ throwE $ StreamError $ T.pack $ show exception
 
 streamToJSStream :: Stream (Of ByteString) (ExceptT StreamError IO) () -> IO ReadableStream
 streamToJSStream initialStream = do
@@ -125,51 +114,34 @@ streamToJSStream initialStream = do
   jsCancel <- mkCallback $ \_reason -> releaseStreamCallbacks callbacksRef
   writeIORef callbacksRef $ Just [jsPull, jsCancel]
   jsCreateStream jsPull jsCancel
+  where
+    releaseStreamCallbacks callbacksRef = do
+      maybeCallbacks <- atomicModifyIORef' callbacksRef (Nothing,)
+      mapM_ (mapM_ freeJSVal) maybeCallbacks
 
-releaseStreamCallbacks :: IORef (Maybe [JSVal]) -> IO ()
-releaseStreamCallbacks callbacksRef = do
-  maybeCallbacks <- atomicModifyIORef' callbacksRef (Nothing,)
-  mapM_ (mapM_ freeJSVal) maybeCallbacks
+    pullNextChunk streamRef callbacksRef controller =
+      stepStream streamRef callbacksRef controller
+        `catch` handleUnexpectedException callbacksRef controller
 
-pullNextChunk ::
-  IORef (Stream (Of ByteString) (ExceptT StreamError IO) ()) ->
-  IORef (Maybe [JSVal]) ->
-  JSVal ->
-  IO ()
-pullNextChunk streamRef callbacksRef controller =
-  stepStream streamRef callbacksRef controller
-    `catch` handleUnexpectedException callbacksRef controller
+    stepStream streamRef callbacksRef controller = do
+      currentStream <- readIORef streamRef
+      stepResult <- runExceptT $ next currentStream
+      handleStepResult streamRef callbacksRef controller stepResult
 
-stepStream ::
-  IORef (Stream (Of ByteString) (ExceptT StreamError IO) ()) ->
-  IORef (Maybe [JSVal]) ->
-  JSVal ->
-  IO ()
-stepStream streamRef callbacksRef controller = do
-  currentStream <- readIORef streamRef
-  stepResult <- runExceptT $ next currentStream
-  handleStepResult streamRef callbacksRef controller stepResult
+    handleStepResult _streamRef callbacksRef controller (Left streamError) = do
+      jsError controller $ mkJSErrorValue streamError
+      releaseStreamCallbacks callbacksRef
+    handleStepResult _streamRef callbacksRef controller (Right (Left ())) = do
+      jsClose controller
+      releaseStreamCallbacks callbacksRef
+    handleStepResult streamRef _callbacksRef controller (Right (Right (chunk, nextStream))) = do
+      mkJSUint8Array chunk >>= jsEnqueue controller
+      writeIORef streamRef nextStream
 
-handleStepResult ::
-  IORef (Stream (Of ByteString) (ExceptT StreamError IO) ()) ->
-  IORef (Maybe [JSVal]) ->
-  JSVal ->
-  Either StreamError (Either () (ByteString, Stream (Of ByteString) (ExceptT StreamError IO) ())) ->
-  IO ()
-handleStepResult _streamRef callbacksRef controller (Left streamError) = do
-  jsError controller $ mkJSErrorValue streamError
-  releaseStreamCallbacks callbacksRef
-handleStepResult _streamRef callbacksRef controller (Right (Left ())) = do
-  jsClose controller
-  releaseStreamCallbacks callbacksRef
-handleStepResult streamRef _callbacksRef controller (Right (Right (chunk, nextStream))) = do
-  mkJSUint8Array chunk >>= jsEnqueue controller
-  writeIORef streamRef nextStream
+    handleUnexpectedException :: IORef (Maybe [JSVal]) -> JSVal -> SomeException -> IO ()
+    handleUnexpectedException callbacksRef controller exception = do
+      jsError controller $ mkJSErrorValue $ StreamError $ T.pack $ show exception
+      releaseStreamCallbacks callbacksRef
 
-handleUnexpectedException :: IORef (Maybe [JSVal]) -> JSVal -> SomeException -> IO ()
-handleUnexpectedException callbacksRef controller exception = do
-  jsError controller $ mkJSErrorValue $ StreamError $ T.pack $ show exception
-  releaseStreamCallbacks callbacksRef
-
-mkJSErrorValue :: StreamError -> JSVal
-mkJSErrorValue = unwrapJSString . toJSString . show
+    mkJSErrorValue :: StreamError -> JSVal
+    mkJSErrorValue = unwrapJSString . toJSString . show
