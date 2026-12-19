@@ -5,7 +5,7 @@ where
 
 import Javascript.Imports.Internal.ReadableStream
 import GHC.Wasm
-import Relude
+import Prelude
 
 newtype File = File {unwrapFile :: JSVal}
 

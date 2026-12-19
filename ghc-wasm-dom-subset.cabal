@@ -69,12 +69,35 @@ library
     Javascript.Imports.Internal.StreamReaderResult
     Javascript.Imports.Internal.Uint8Array
 
+  build-depends:
+    , aeson
+    , base
+    , bytestring
+    , ghc-wasm-dom-subset:ghc-wasm-dom-subset-compat
+    , ram
+    , streaming
+    , text
+    , transformers
+    , uuid-types
+
+  if !arch(wasm32)
+    ghc-options: -fplugin=GHC.Wasm.FFI.Plugin
+
+  hs-source-dirs:  src
+
 library ghc-wasm-dom-subset-compat
   import:          shared-properties
   visibility:      public
   exposed-modules:
     GHC.Wasm
     GHC.Wasm.FFI.Plugin
+
+  build-depends:
+    , aeson
+    , base
+    , extra
+    , ghc
+    , text
 
   hs-source-dirs:  src-compat
 

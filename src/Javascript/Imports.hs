@@ -1,5 +1,6 @@
 module Javascript.Imports
   ( JSUint8Array (..),
+    FileStream (..),
     StreamError (..),
     ReadableStream (..),
     File (..),
@@ -69,20 +70,32 @@ where
 
 -- This exposes higher-level javascript imports and other glue code without JS* types
 
+import Control.Monad (forM)
+import Control.Monad.IO.Class (liftIO)
+import Control.Monad.Trans.Except (ExceptT, runExceptT)
 import Data.Aeson qualified as Aeson
 import Data.ByteArray qualified as BA
+import Data.ByteArray.Encoding qualified as BAE
+import Data.ByteString (ByteString)
 import Data.ByteString.Char8 qualified as B8
 import Data.ByteString.Internal qualified as BSI
 import Data.ByteString.Unsafe qualified as BSU
+import Data.IORef (IORef, newIORef, readIORef, writeIORef)
+import Data.String (IsString (..))
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding (encodeUtf8)
 import Data.UUID.Types qualified as UUID
-import Data.Validation
 import Foreign.Ptr (castPtr)
-import Frontend.Javascript.Imports.Internal
 import GHC.Wasm
-import ImageProcessor (FileStream (..), StreamError (..))
-import Relude
-import Shared.Crypto.Validation qualified as Crypto
+import Javascript.Imports.Internal
+import Prelude
 import Streaming.Prelude hiding (elem, map, mapMaybe, show, take)
+
+newtype StreamError = StreamError Text
+  deriving (Show, Eq)
+
+newtype FileStream = FileStream (Stream (Of ByteString) (ExceptT StreamError IO) ())
 
 {-
 -- Naming scheme for getters: provide information in the name that's not available in the
@@ -118,12 +131,12 @@ jsArrayToList :: JSVal -> IO [JSVal]
 jsArrayToList jsArr = do
   size <- jsArrayLength jsArr
   -- FIXME: fails for size=0!
-  Relude.mapM (jsArrayAt jsArr) [0 .. size - 1]
+  Prelude.mapM (jsArrayAt jsArr) [0 .. size - 1]
 
 listToJSArray :: [JSVal] -> IO JSVal
 listToJSArray xs = do
   arr <- jsEmptyArray
-  Relude.mapM_ (jsPush arr) xs
+  Prelude.mapM_ (jsPush arr) xs
   pure arr
 
 hash :: Int -> Int -> ByteString -> ByteString -> IO ByteString
@@ -134,11 +147,11 @@ hash nTimes size cleartext salt = do
 
 localStoreSet :: Text -> ByteString -> IO ()
 localStoreSet key value =
-  jsLocalStoreSet (toJSString $ toString key) (toJSString (B8.unpack value))
+  jsLocalStoreSet (toJSString $ T.unpack key) (toJSString (B8.unpack value))
 
 localStoreGet :: Text -> IO (Maybe ByteString)
 localStoreGet key = do
-  jsVal <- jsLocalStoreGet (toJSString $ toString key)
+  jsVal <- jsLocalStoreGet (toJSString $ T.unpack key)
   if jsIsString jsVal
     then pure $ Just $ B8.pack $ jsValToString jsVal
     else pure Nothing
@@ -150,10 +163,10 @@ jsValToJSString jsValue =
     else Nothing
 
 jsValToTextMaybe :: JSVal -> Maybe Text
-jsValToTextMaybe = fmap (toText . toString) . jsValToJSString
+jsValToTextMaybe = fmap (T.pack . fromJSString) . jsValToJSString
 
 localStoreRemove :: Text -> IO ()
-localStoreRemove = jsLocalStoreRemove . toJSString . toString
+localStoreRemove = jsLocalStoreRemove . toJSString . T.unpack
 
 -- Casts the JSVal to a String constructor. deprecated, use the safer jsValToJSString
 jsValToString :: JSVal -> String
@@ -161,17 +174,17 @@ jsValToString = fromJSString . jsToString
 
 sessionStoreSet :: Text -> ByteString -> IO ()
 sessionStoreSet key value =
-  jsSessionStoreSet (toJSString $ toString key) (toJSString (B8.unpack value))
+  jsSessionStoreSet (toJSString $ T.unpack key) (toJSString (B8.unpack value))
 
 sessionStoreGet :: Text -> IO (Maybe ByteString)
 sessionStoreGet key = do
-  jsVal <- jsSessionStoreGet (toJSString $ toString key)
+  jsVal <- jsSessionStoreGet (toJSString $ T.unpack key)
   if jsIsString jsVal
     then pure $ Just $ B8.pack $ jsValToString jsVal
     else pure Nothing
 
 sessionStoreRemove :: Text -> IO ()
-sessionStoreRemove = jsSessionStoreRemove . toJSString . toString
+sessionStoreRemove = jsSessionStoreRemove . toJSString . T.unpack
 
 getRandomBytes :: (BA.ByteArray a) => Int -> IO a
 getRandomBytes size = BA.create size $ \ptr -> jsGetRandom ptr size
@@ -215,7 +228,7 @@ streamToJSStream (FileStream initialStream) = do
       stepResult <- runExceptT $ next currentStream
       case stepResult of
         Left streamError -> do
-          logToConsole $ unwords ["Stream error!", show streamError]
+          logToConsole $ T.unwords ["Stream error!", T.pack (show streamError)]
           jsError controller $ mkJSErrorValue streamError
         Right (Left ()) -> jsClose controller
         Right (Right (chunk, nextStream)) -> do
@@ -223,58 +236,55 @@ streamToJSStream (FileStream initialStream) = do
           writeIORef st nextStream
     cancelCallback _reason = pure ()
     mkJSErrorValue :: StreamError -> JSVal
-    mkJSErrorValue = unwrapJSString . toJSString . Relude.show
+    mkJSErrorValue = unwrapJSString . toJSString . show
 
 logToConsole :: Text -> IO ()
-logToConsole = jsLog . unwrapJSString . toJSString . toString
+logToConsole = jsLog . unwrapJSString . toJSString . T.unpack
 
 logErrorAndReturnNull :: Text -> IO JSVal
 logErrorAndReturnNull errorMessage = logToConsole errorMessage >> pure jsNull
 
 jsGetElementById :: HTMLElement -> Text -> IO (Maybe HTMLElement)
 jsGetElementById e elementId =
-  jsGetElementByIdJSVal e (toJSString $ toString elementId) >>= mkHTMLElement
+  jsGetElementByIdJSVal e (toJSString $ T.unpack elementId) >>= mkHTMLElement
 
 jsGetElementsByClass :: HTMLElement -> Text -> IO [HTMLElement]
 jsGetElementsByClass element className =
-  htmlCollectionToList =<< jsGetElementsByClassName element (toJSString $ toString className)
+  htmlCollectionToList =<< jsGetElementsByClassName element (toJSString $ T.unpack className)
 
 jsGetAttributeString :: HTMLElement -> Text -> Maybe Text
 jsGetAttributeString e attributeName =
-  jsValToTextMaybe $ jsGetHTMLElementAttribute e (toJSString $ toString attributeName)
+  jsValToTextMaybe $ jsGetHTMLElementAttribute e (toJSString $ T.unpack attributeName)
 
 jsGetUUIDAttributeASCIIString :: HTMLElement -> Text -> Maybe UUID.UUID
 jsGetUUIDAttributeASCIIString e attributeName = do
   bs <-
     B8.pack
       . fromJSString
-      <$> jsValToJSString (jsGetHTMLElementAttribute e (toJSString $ toString attributeName))
+      <$> jsValToJSString (jsGetHTMLElementAttribute e (toJSString $ T.unpack attributeName))
   UUID.fromASCIIBytes bs
 
 jsGetAttributeBase64String :: HTMLElement -> Text -> Maybe ByteString
 jsGetAttributeBase64String e attributeName = do
-  decoded <-
-    Crypto.decode . encodeUtf8 <$> jsGetAttributeString e attributeName
-  case decoded of
-    Failure {} -> Nothing
-    Success decodedByteString -> Just decodedByteString
+  raw <- encodeUtf8 <$> jsGetAttributeString e attributeName
+  either (const Nothing) Just $ BAE.convertFromBase BAE.Base64 raw
 
 jsGetAttributeArray :: Object -> Text -> IO (Maybe ByteString)
 jsGetAttributeArray o attributeName =
   forM uint8Array $ toByteString . jsCastToJSUint8Array
   where
-    uint8Array = getField o (toJSString $ toString attributeName)
+    uint8Array = getField o (toJSString $ T.unpack attributeName)
 
 -- Return Nothing if the element doesn't exist, otherwise return the truth value.
 jsGetBoolAttributeString :: HTMLElement -> Text -> Maybe Bool
 jsGetBoolAttributeString e attributeName = fmap ((==) "true" . jsValToString) notNullValue
   where
     notNullValue =
-      checkNotNull $ jsGetHTMLElementAttribute e (toJSString $ toString attributeName)
+      checkNotNull $ jsGetHTMLElementAttribute e (toJSString $ T.unpack attributeName)
 
 jsSetBoolAttributeString :: HTMLElement -> Text -> Bool -> IO ()
 jsSetBoolAttributeString e attributeName truth = do
-  jsSetHTMLElementAttribute e (toJSString $ toString attributeName) (unwrapJSString $ getVal truth)
+  jsSetHTMLElementAttribute e (toJSString $ T.unpack attributeName) (unwrapJSString $ getVal truth)
   where
     getVal True = "true"
     getVal False = "false"

@@ -5,7 +5,7 @@ where
 
 import Javascript.Imports.Internal.Uint8Array
 import GHC.Wasm
-import Relude
+import Prelude
 
 newtype StreamReaderResult = StreamReaderResult JSVal
 

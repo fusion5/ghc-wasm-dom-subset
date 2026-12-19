@@ -5,7 +5,7 @@ where
 
 import Javascript.Imports.Internal.HTMLElement
 import GHC.Wasm
-import Relude
+import Prelude
 
 newtype HTMLFormElement = HTMLFormElement { htmlFormElement :: HTMLElement}
 

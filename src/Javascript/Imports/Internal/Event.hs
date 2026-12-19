@@ -4,7 +4,7 @@ module Javascript.Imports.Internal.Event
 where
 
 import GHC.Wasm
-import Relude
+import Prelude
 
 newtype Event = Event JSVal
 

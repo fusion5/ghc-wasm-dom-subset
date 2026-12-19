@@ -4,7 +4,7 @@ module Javascript.Imports.Internal.Object
 where
 
 import GHC.Wasm
-import Relude
+import Prelude
 
 -- A value that satisfies jsIsObject
 newtype Object = Object JSVal

@@ -5,7 +5,7 @@ where
 
 import Javascript.Imports.Internal.StreamReaderResult
 import GHC.Wasm
-import Relude
+import Prelude
 
 newtype StreamReader = StreamReader {unwrapStreamReader :: JSVal}
 

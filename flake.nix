@@ -23,7 +23,7 @@
         "aarch64-darwin"
       ];
       perSystem = {system, ...}: let
-        pkgs = import inputs.nixpkgs {
+        pkgsSystem = import nixpkgs {
           inherit system;
         };
         ####### WASM STUFF
@@ -31,7 +31,7 @@
           sdk = inputs.nix-wasm.inputs.ghc-wasm-meta.packages.${system}.wasi-sdk;
           pkgs = inputs.nix-wasm.legacyPackages.${system};
           ghc = pkgs.haskell.packages.ghc914;
-          domSubset = ghc.callCabal2nix "ghc-wasm-dom-subset" (pkgs.lib.cleanSource ./.) {};
+          domSubset = ghc.callCabal2nix "ghc-wasm-dom-subset" (pkgsSystem.lib.cleanSource ./.) {};
           cabal = pkgs.writeShellScriptBin "wasm-cabal" ''
             if [ $# -eq 0 ]; then
                 echo "Error: No cabal command provided."
@@ -43,20 +43,20 @@
             shift
             wasm32-wasi-cabal "$COMMAND" --project-file=./cabal.wasm.project "$@"
           '';
-          test = pkgs.writeShellScriptBin "wasm-test" ''
+          test = pkgsSystem.writeShellScriptBin "wasm-test" ''
             CABAL_TARGET="$1"
             [[ -z "$CABAL_TARGET" ]] && { echo "Usage: $0 <cabal-test-target>"; exit 1; }
 
             ${cabal}/bin/wasm-cabal build "$CABAL_TARGET" || exit 1
             WASM_FILE=$(wasm32-wasi-cabal list-bin -v0 "$CABAL_TARGET")
 
-            ${pkgs.wasmtime}/bin/wasmtime --dir=. --dir=/tmp::/tmp "$WASM_FILE"
+            ${pkgsSystem.wasmtime}/bin/wasmtime --dir=. --dir=/tmp::/tmp "$WASM_FILE"
           '';
         };
         ####### NON WASM
         native = rec {
-          domSubset = ghc.callCabal2nix "ghc-wasm-dom-subset" (pkgs.lib.cleanSource ./.) {};
-          ghc = pkgs.haskell.packages.ghc914;
+          domSubset = ghc.callCabal2nix "ghc-wasm-dom-subset" (pkgsSystem.lib.cleanSource ./.) {};
+          ghc = pkgsSystem.haskell.packages.ghc914;
         };
       in {
         packages = {
@@ -70,24 +70,24 @@
         devShells.wasm = wasm.ghc.shellFor {
           packages = ps: [wasm.domSubset];
           nativeBuildInputs = [
-            pkgs.cabal-install
-            pkgs.wasmtime
+            pkgsSystem.cabal-install
+            pkgsSystem.wasmtime
             wasm.pkgs.cabal-install
             wasm.pkgs.pkg-config
             wasm.test
-            wasm.cabal
             wasm.sdk
+            wasm.cabal
           ];
           buildInputs = [wasm.domSubset];
         };
         devShells.default = native.ghc.shellFor {
           packages = ps: [native.domSubset];
           nativeBuildInputs = with native.ghc; [
+            pkgsSystem.cabal-install
+            pkgsSystem.pkg-config
             haskell-language-server
             implicit-hie
-            cabal-install
             cabal-fmt
-            pkgs.pkg-config
           ];
           buildInputs = [native.domSubset];
         };

@@ -3,9 +3,10 @@ module Javascript.Imports.Internal.Uint8Array
   )
 where
 
+import Data.Word (Word8)
 import Foreign.Ptr (Ptr)
 import GHC.Wasm
-import Relude
+import Prelude
 
 newtype JSUint8Array = JSUint8Array {unwrapUint8Array :: JSVal}
 

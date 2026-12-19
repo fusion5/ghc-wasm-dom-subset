@@ -7,6 +7,8 @@ module Javascript.Imports.Internal
   )
 where
 
+import Data.Int (Int64)
+import Data.Word (Word64, Word8)
 import Foreign.Ptr (Ptr)
 import Foreign.StablePtr
 import Javascript.Imports.Internal.Array as Exports
@@ -22,16 +24,13 @@ import Javascript.Imports.Internal.StreamReader as Exports
 import Javascript.Imports.Internal.StreamReaderResult as Exports
 import Javascript.Imports.Internal.Uint8Array as Exports
 import GHC.Wasm
-import Relude
+import Prelude
 
 -- More inspiration could be taken from
 -- https://github.com/dmjio/miso/blob/master/ffi/wasm/Miso/DSL/FFI.hs
 -- https://github.com/konn/ghc-wasm-earthly/blob/main/web-sys-hs/src/GHC/Wasm/Web/ReadableStream.hs
 -- https://github.com/konn/ghc-wasm-earthly/tree/main/web-sys-hs
 -- https://github.com/konn/ghc-wasm-earthly/tree/main/ghc-wasm-jsobjects
-
-instance ToString JSString where
-  toString = fromJSString
 
 foreign import javascript unsafe "return $1;"
   jsPointer :: forall a. StablePtr a -> IO JSVal

@@ -3,9 +3,10 @@ module Javascript.Imports.Internal.HTMLCollection
   )
 where
 
+import Data.Word (Word32)
 import Javascript.Imports.Internal.HTMLElement
 import GHC.Wasm
-import Relude
+import Prelude
 
 newtype HTMLCollection = HTMLCollection {unwrapHTMLCollection :: JSVal}
 

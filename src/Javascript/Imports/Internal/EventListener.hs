@@ -5,7 +5,7 @@ where
 
 import Javascript.Imports.Internal.Event
 import GHC.Wasm
-import Relude
+import Prelude
 
 newtype EventListener = EventListener JSVal
 

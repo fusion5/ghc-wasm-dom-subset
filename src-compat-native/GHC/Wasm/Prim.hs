@@ -3,7 +3,7 @@ module GHC.Wasm.Prim
   )
 where
 
-import Relude (String, error)
+import Prelude (String, error)
 
 -- | These are left here to emulate WASM to maintain HLS functionality
 

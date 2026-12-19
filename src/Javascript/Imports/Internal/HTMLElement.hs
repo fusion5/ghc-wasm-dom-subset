@@ -6,7 +6,7 @@ where
 import Javascript.Imports.Internal.EventListener
 import Javascript.Imports.Internal.Object
 import GHC.Wasm
-import Relude
+import Prelude
 
 newtype HTMLElement = HTMLElement {_unwrapElement :: JSVal}
 

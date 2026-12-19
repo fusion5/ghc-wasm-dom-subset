@@ -4,7 +4,7 @@ module Javascript.Imports.Internal.Array
 where
 
 import GHC.Wasm
-import Relude
+import Prelude
 
 newtype Array = Array {unwrapArray :: JSVal}
 
