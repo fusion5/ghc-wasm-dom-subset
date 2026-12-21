@@ -21,7 +21,6 @@ import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Wasm
-import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
 import Javascript.Imports.Internal.StreamReader
   ( StreamReader (..),
@@ -33,6 +32,7 @@ import Javascript.Imports.Internal.StreamReaderResult
     jsStreamReaderResultValue,
   )
 import Javascript.Imports.Internal.Uint8Array (JSUint8Array (..), byteStringToJSUint8Array)
+import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Miso.String qualified as MS

@@ -1,13 +1,11 @@
-{-# OPTIONS_GHC -Wno-orphans #-}
-
 module Javascript.Imports.Internal.Array
   ( Array (..),
   )
 where
 
 import GHC.Wasm
-import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.DSL qualified as DSL
 import Prelude
 
@@ -30,15 +28,3 @@ instance FromJSVal Array where
       if isArr
         then Just $ Array $ Object value
         else Nothing
-
-instance (ToJSVal a) => ToJSVal [a] where
-  toJSVal elements = do
-    javascriptValues <- mapM toJSVal elements
-    DSL.toJSVal javascriptValues
-
-instance (FromJSVal a) => FromJSVal [a] where
-  fromJSVal value = do
-    maybeElements <- DSL.fromJSVal @[JSVal] value
-    case maybeElements of
-      Nothing -> pure Nothing
-      Just elements -> sequence <$> mapM fromJSVal elements

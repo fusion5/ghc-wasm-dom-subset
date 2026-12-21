@@ -16,9 +16,8 @@ import Data.Text (Text)
 import GHC.Wasm
 import Javascript.Imports.Internal.EventListener
 import Javascript.Imports.Internal.HTMLCollection (HTMLCollection (..))
-import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object
-import Javascript.Imports.Internal.Primitives ()
+import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Prelude

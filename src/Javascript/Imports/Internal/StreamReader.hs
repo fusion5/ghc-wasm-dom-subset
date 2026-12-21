@@ -6,9 +6,9 @@ module Javascript.Imports.Internal.StreamReader
 where
 
 import Control.Exception (finally)
-import Javascript.Imports.Internal.JSVal (ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
 import Javascript.Imports.Internal.StreamReaderResult
+import Miso.DSL (ToJSVal (..))
 import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Prelude

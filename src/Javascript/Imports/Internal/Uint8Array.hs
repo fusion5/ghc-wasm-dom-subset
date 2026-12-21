@@ -13,8 +13,8 @@ import Data.ByteString.Unsafe qualified as BSU
 import Data.Word (Word8)
 import Foreign.Ptr (Ptr, castPtr)
 import GHC.Wasm
-import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Prelude

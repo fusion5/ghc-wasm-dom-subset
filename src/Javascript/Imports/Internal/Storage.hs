@@ -11,9 +11,8 @@ where
 
 import Data.Text (Text)
 import GHC.Wasm
-import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
-import Javascript.Imports.Internal.Primitives ()
+import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Miso.String qualified as MS

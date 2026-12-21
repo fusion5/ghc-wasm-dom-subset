@@ -7,8 +7,8 @@ where
 
 import GHC.Wasm
 import Javascript.Imports.Internal.HTMLElement
-import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Prelude

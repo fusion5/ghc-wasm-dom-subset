@@ -67,7 +67,6 @@ library
     Javascript.Imports.Internal.HTMLFormElement
     Javascript.Imports.Internal.HTMLInputElement
     Javascript.Imports.Internal.JSON
-    Javascript.Imports.Internal.JSVal
     Javascript.Imports.Internal.Object
     Javascript.Imports.Internal.Primitives
     Javascript.Imports.Internal.ReadableStream

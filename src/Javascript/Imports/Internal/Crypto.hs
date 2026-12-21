@@ -11,8 +11,8 @@ import Data.Text (Text)
 import Data.Word (Word16, Word8)
 import Foreign.Ptr (Ptr)
 import GHC.Wasm
-import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Prelude

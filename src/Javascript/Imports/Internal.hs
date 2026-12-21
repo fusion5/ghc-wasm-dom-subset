@@ -2,6 +2,8 @@ module Javascript.Imports.Internal
   ( jsConsoleLog,
     jsLog,
     jsAwait,
+    DSL.ToJSVal (..),
+    DSL.FromJSVal (..),
     module Exports,
   )
 where
@@ -18,7 +20,6 @@ import Javascript.Imports.Internal.HTMLElement as Exports
 import Javascript.Imports.Internal.HTMLFormElement as Exports
 import Javascript.Imports.Internal.HTMLInputElement as Exports
 import Javascript.Imports.Internal.JSON as Exports
-import Javascript.Imports.Internal.JSVal as Exports
 import Javascript.Imports.Internal.Object as Exports
 import Javascript.Imports.Internal.Primitives as Exports
 import Javascript.Imports.Internal.ReadableStream as Exports
