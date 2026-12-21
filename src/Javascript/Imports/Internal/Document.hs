@@ -10,7 +10,9 @@ import GHC.Wasm
 import Javascript.Imports.Internal.HTMLElement (HTMLElement)
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
-import Javascript.Imports.Internal.Primitives (textToJSString)
+import Miso.DSL qualified as DSL
+import Miso.FFI qualified as FFI
+import Miso.String qualified as MS
 import Prelude
 
 newtype Document = Document {documentToObject :: Object}
@@ -26,12 +28,9 @@ instance FromJSVal Document where
         then Just $ Document $ Object value
         else Nothing
 
-foreign import javascript unsafe "document"
-  jsDocument :: IO Document
-
-foreign import javascript unsafe "($1).getElementById($2)"
-  jsGetElementByIdJSVal :: Document -> JSString -> IO JSVal
+jsDocument :: IO Document
+jsDocument = Document . Object <$> DSL.jsg "document"
 
 jsGetElementById :: Document -> Text -> IO (Maybe HTMLElement)
-jsGetElementById document elementId =
-  jsGetElementByIdJSVal document (textToJSString elementId) >>= fromJSVal
+jsGetElementById (Document (Object doc)) elementId =
+  FFI.callFunction doc "getElementById" [MS.ms elementId] >>= fromJSVal

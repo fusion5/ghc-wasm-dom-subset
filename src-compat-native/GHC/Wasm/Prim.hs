@@ -1,7 +1,7 @@
 module GHC.Wasm.Prim
-  ( JSVal (..),
+  ( JSVal,
     JSString (..),
-    JSException (..),
+    JSException,
     WouldBlockException (..),
     freeJSVal,
     fromJSString,
@@ -12,6 +12,7 @@ module GHC.Wasm.Prim
 where
 
 import Control.Exception (Exception)
+import Miso.DSL (JSException, JSVal, freeJSVal)
 import Prelude (Bool (..), IO, Maybe, Show (..), String, error)
 import System.Mem.Weak (Weak)
 
@@ -40,24 +41,12 @@ mkWeakJSVal ::
 toJSString :: String -> JSString
 -}
 
-data JSVal = JSVal
-
 newtype JSString = JSString JSVal
-
-newtype JSException = JSException JSVal
-
-instance Show JSException where
-  show _ = error "show :: JSException -> String"
-
-instance Exception JSException
 
 newtype WouldBlockException = WouldBlockException String
   deriving (Show)
 
 instance Exception WouldBlockException
-
-freeJSVal :: JSVal -> IO ()
-freeJSVal _ = error "freeJSVal :: JSVal -> IO ()"
 
 fromJSString :: JSString -> String
 fromJSString _ = error "fromJSString :: JSString -> String"

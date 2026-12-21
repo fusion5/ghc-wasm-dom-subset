@@ -13,7 +13,9 @@ where
 import Data.Text (Text)
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
-import Javascript.Imports.Internal.Primitives (jsIsUndefined, textToJSString)
+import Miso.DSL qualified as DSL
+import Miso.FFI qualified as FFI
+import Miso.String qualified as MS
 import Prelude
 
 -- A value that satisfies jsIsObject
@@ -25,28 +27,29 @@ instance ToJSVal Object where
 instance FromJSVal Object where
   fromJSVal = pure . checkIfObject
 
-foreign import javascript unsafe "$1[$2]"
-  jsGetField :: Object -> JSString -> IO JSVal
+jsGetField :: Object -> Text -> IO JSVal
+jsGetField (Object object) field = FFI.getProperty object (MS.ms field)
 
-foreign import javascript unsafe "$1[$2] = $3"
-  jsSetField :: Object -> JSString -> JSVal -> IO ()
+jsSetField :: Object -> Text -> JSVal -> IO ()
+jsSetField (Object object) field value = DSL.setField object (MS.ms field) value
 
-foreign import javascript unsafe "{}"
-  jsEmptyObject :: IO Object
+jsEmptyObject :: IO Object
+jsEmptyObject = Object . DSL.unObject <$> DSL.create
 
 foreign import javascript unsafe "$1 !== null && (typeof $1 === 'object')"
   jsIsObject :: JSVal -> Bool
 
-getField :: Object -> JSString -> IO (Maybe JSVal)
+getField :: Object -> Text -> IO (Maybe JSVal)
 getField object field = do
   value <- jsGetField object field
-  if jsIsUndefined value
+  undefinedValue <- DSL.isUndefined value
+  if undefinedValue
     then pure Nothing
     else pure $ Just value
 
 getObjectField :: (FromJSVal a) => Object -> Text -> IO (Maybe a)
 getObjectField object fieldName = do
-  maybeValue <- getField object (textToJSString fieldName)
+  maybeValue <- getField object fieldName
   case maybeValue of
     Nothing -> pure Nothing
     Just value -> fromJSVal value
@@ -54,7 +57,7 @@ getObjectField object fieldName = do
 setObjectField :: (ToJSVal a) => Object -> Text -> a -> IO ()
 setObjectField object fieldName value = do
   javascriptValue <- toJSVal value
-  jsSetField object (textToJSString fieldName) javascriptValue
+  jsSetField object fieldName javascriptValue
 
 checkIfObject :: JSVal -> Maybe Object
 checkIfObject javascriptValue =

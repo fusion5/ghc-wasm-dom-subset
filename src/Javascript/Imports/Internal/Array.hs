@@ -8,55 +8,37 @@ where
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Miso.DSL qualified as DSL
 import Prelude
 
 newtype Array = Array {arrayToObject :: Object}
   deriving (ToJSVal)
 
-foreign import javascript unsafe "Array.isArray($1)"
-  jsIsArray :: JSVal -> Bool
+isJSArray :: JSVal -> IO Bool
+isJSArray value = do
+  arrayConstructor <- DSL.jsg "Array"
+  resultVal <- arrayConstructor DSL.# "isArray" $ [value]
+  result <- DSL.fromJSValUnchecked resultVal
+  DSL.freeJSVal resultVal
+  DSL.freeJSVal arrayConstructor
+  pure result
 
 instance FromJSVal Array where
-  fromJSVal value =
+  fromJSVal value = do
+    isArr <- isJSArray value
     pure $
-      if jsIsArray value
+      if isArr
         then Just $ Array $ Object value
         else Nothing
 
 instance (ToJSVal a) => ToJSVal [a] where
   toJSVal elements = do
     javascriptValues <- mapM toJSVal elements
-    listToJSArray javascriptValues >>= toJSVal
+    DSL.toJSVal javascriptValues
 
 instance (FromJSVal a) => FromJSVal [a] where
-  fromJSVal value =
-    if jsIsArray value
-      then do
-        elements <- jsArrayToList (Array (Object value))
-        sequence <$> mapM fromJSVal elements
-      else pure Nothing
-
-foreign import javascript unsafe "($1).length"
-  jsArrayLength :: Array -> IO Int
-
-foreign import javascript unsafe "($1)[$2]"
-  jsArrayAt :: Array -> Int -> IO JSVal
-
-foreign import javascript unsafe "[]"
-  jsEmptyArray :: IO Array
-
-foreign import javascript unsafe "$1.push($2)"
-  jsPush :: Array -> JSVal -> IO ()
-
-jsArrayToList :: Array -> IO [JSVal]
-jsArrayToList javascriptArray = do
-  size <- jsArrayLength javascriptArray
-  if size <= 0
-    then pure []
-    else mapM (jsArrayAt javascriptArray) [0 .. size - 1]
-
-listToJSArray :: [JSVal] -> IO Array
-listToJSArray elements = do
-  javascriptArray <- jsEmptyArray
-  mapM_ (jsPush javascriptArray) elements
-  pure javascriptArray
+  fromJSVal value = do
+    maybeElements <- DSL.fromJSVal @[JSVal] value
+    case maybeElements of
+      Nothing -> pure Nothing
+      Just elements -> sequence <$> mapM fromJSVal elements

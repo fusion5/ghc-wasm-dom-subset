@@ -19,6 +19,8 @@ import Javascript.Imports.Internal.HTMLCollection (HTMLCollection (..))
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object
 import Javascript.Imports.Internal.Primitives ()
+import Miso.DSL qualified as DSL
+import Miso.FFI qualified as FFI
 import Prelude
 
 newtype HTMLElement = HTMLElement {htmlElementToObject :: Object}
@@ -34,32 +36,30 @@ instance FromJSVal HTMLElement where
         then Just $ HTMLElement $ Object value
         else Nothing
 
-foreign import javascript unsafe "($1).getElementsByClassName($2)"
-  jsGetElementsByClassName :: HTMLElement -> JSString -> IO HTMLCollection
-
-foreign import javascript unsafe "($1).addEventListener(($2), ($3))"
-  jsHTMLElementAddEventListenerRaw :: HTMLElement -> JSString -> JSVal -> IO ()
-
-foreign import javascript unsafe "($1).removeEventListener(($2), ($3))"
-  jsHTMLElementRemoveEventListenerRaw :: HTMLElement -> JSString -> JSVal -> IO ()
+jsGetElementsByClassName :: HTMLElement -> JSString -> IO HTMLCollection
+jsGetElementsByClassName (HTMLElement (Object element)) className =
+  HTMLCollection . Object <$> FFI.callFunction element "getElementsByClassName" [unwrapJSString className]
 
 jsHTMLElementAddEventListener :: HTMLElement -> JSString -> EventListener -> IO ()
-jsHTMLElementAddEventListener element eventName listener =
-  jsHTMLElementAddEventListenerRaw element eventName (eventListenerCallback listener)
+jsHTMLElementAddEventListener (HTMLElement (Object element)) eventName listener =
+  DSL.freeJSVal =<< FFI.callFunction element "addEventListener" (unwrapJSString eventName, eventListenerCallback listener)
 
 jsHTMLElementRemoveEventListener :: HTMLElement -> JSString -> EventListener -> IO ()
-jsHTMLElementRemoveEventListener element eventName listener =
-  jsHTMLElementRemoveEventListenerRaw element eventName (eventListenerCallback listener)
+jsHTMLElementRemoveEventListener (HTMLElement (Object element)) eventName listener =
+  DSL.freeJSVal =<< FFI.callFunction element "removeEventListener" (unwrapJSString eventName, eventListenerCallback listener)
 
 -- Returns a String or null
-foreign import javascript unsafe "($1).getAttribute($2)"
-  jsGetHTMLElementAttribute :: HTMLElement -> JSString -> IO JSVal
+jsGetHTMLElementAttribute :: HTMLElement -> JSString -> IO JSVal
+jsGetHTMLElementAttribute (HTMLElement (Object element)) attributeName =
+  FFI.callFunction element "getAttribute" [unwrapJSString attributeName]
 
-foreign import javascript unsafe "($1).setAttribute($2, $3)"
-  jsSetHTMLElementAttribute :: HTMLElement -> JSString -> JSString -> IO ()
+jsSetHTMLElementAttribute :: HTMLElement -> JSString -> JSString -> IO ()
+jsSetHTMLElementAttribute (HTMLElement (Object element)) attributeName value =
+  DSL.freeJSVal =<< FFI.callFunction element "setAttribute" (unwrapJSString attributeName, unwrapJSString value)
 
-foreign import javascript unsafe "($1).removeAttribute($2)"
-  jsRemoveHTMLElementAttribute :: HTMLElement -> JSString -> IO ()
+jsRemoveHTMLElementAttribute :: HTMLElement -> JSString -> IO ()
+jsRemoveHTMLElementAttribute (HTMLElement (Object element)) attributeName =
+  DSL.freeJSVal =<< FFI.callFunction element "removeAttribute" [unwrapJSString attributeName]
 
 jsGetHTMLElementInnerHTML :: HTMLElement -> IO Text
 jsGetHTMLElementInnerHTML element =

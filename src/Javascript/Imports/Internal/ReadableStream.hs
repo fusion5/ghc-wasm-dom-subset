@@ -12,6 +12,7 @@ module Javascript.Imports.Internal.ReadableStream
 where
 
 import Control.Exception (SomeException, bracket, catch, finally, try)
+import Control.Monad (unless)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, runExceptT, throwE)
@@ -22,7 +23,6 @@ import Data.Text qualified as T
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
-import Javascript.Imports.Internal.Primitives (textToJSString)
 import Javascript.Imports.Internal.StreamReader
   ( StreamReader (..),
     jsReaderRead,
@@ -33,6 +33,9 @@ import Javascript.Imports.Internal.StreamReaderResult
     jsStreamReaderResultValue,
   )
 import Javascript.Imports.Internal.Uint8Array (JSUint8Array (..), byteStringToJSUint8Array)
+import Miso.DSL qualified as DSL
+import Miso.FFI qualified as FFI
+import Miso.String qualified as MS
 import Prelude
 import Streaming.Prelude (Of, Stream, next, yield)
 
@@ -52,39 +55,50 @@ instance FromJSVal ReadableStream where
         then Just $ ReadableStream $ Object value
         else Nothing
 
-foreign import javascript unsafe "new ReadableStream({ pull: $1, cancel: $2 })"
-  jsCreateStream :: JSVal -> JSVal -> IO ReadableStream
+jsCreateStream :: JSVal -> JSVal -> IO ReadableStream
+jsCreateStream jsPull jsCancel = do
+  underlyingSource <- DSL.createWith [("pull", jsPull), ("cancel", jsCancel)]
+  readableStreamCtor <- DSL.jsg "ReadableStream"
+  stream <- DSL.new readableStreamCtor [DSL.unObject underlyingSource]
+  DSL.freeJSVal readableStreamCtor
+  DSL.freeJSVal (DSL.unObject underlyingSource)
+  pure $ ReadableStream $ Object stream
 
-foreign import javascript unsafe "$1.getReader()"
-  jsReadableStreamReader :: ReadableStream -> IO StreamReader
+jsReadableStreamReader :: ReadableStream -> IO StreamReader
+jsReadableStreamReader (ReadableStream (Object readableStream)) =
+  StreamReader . Object <$> FFI.callFunction readableStream "getReader" ()
 
-foreign import javascript safe "await $1.cancel()"
-  jsCancelStreamRaw :: ReadableStream -> IO ()
-
-foreign import javascript safe "if (!$1.locked) { await $1.cancel(); }"
-  jsCancelStreamIfUnlockedRaw :: ReadableStream -> IO ()
-
--- GHC WASM `safe` JSFFI imports return a lazy Promise thunk; pattern-matching
--- on `()` forces the thunk so the JS Promise is actually awaited before returning.
 jsCancelStream :: ReadableStream -> IO ()
-jsCancelStream readableStream = do
-  () <- jsCancelStreamRaw readableStream
-  pure ()
+jsCancelStream (ReadableStream (Object readableStream)) = do
+  promise <- FFI.callFunction readableStream "cancel" ()
+  result <- DSL.await promise `finally` DSL.freeJSVal promise
+  DSL.freeJSVal result
 
-foreign import javascript safe "wrapper"
-  mkCallback :: (JSVal -> IO ()) -> IO JSVal
+jsCancelStreamIfUnlocked :: ReadableStream -> IO ()
+jsCancelStreamIfUnlocked readableStream@(ReadableStream (Object rawStream)) = do
+  lockedVal <- FFI.getProperty rawStream "locked"
+  locked <- DSL.fromJSValUnchecked lockedVal
+  DSL.freeJSVal lockedVal
+  unless locked $ jsCancelStream readableStream
 
-foreign import javascript unsafe "$1.enqueue($2)"
-  jsEnqueue :: JSVal -> JSUint8Array -> IO ()
+jsEnqueue :: JSVal -> JSUint8Array -> IO ()
+jsEnqueue controller (JSUint8Array (Object chunk)) =
+  DSL.freeJSVal =<< FFI.callFunction controller "enqueue" [chunk]
 
-foreign import javascript unsafe "$1.close()"
-  jsClose :: JSVal -> IO ()
+jsClose :: JSVal -> IO ()
+jsClose controller =
+  DSL.freeJSVal =<< FFI.callFunction controller "close" ()
 
-foreign import javascript unsafe "$1.error($2)"
-  jsError :: JSVal -> JSVal -> IO ()
+jsError :: JSVal -> JSVal -> IO ()
+jsError controller err =
+  DSL.freeJSVal =<< FFI.callFunction controller "error" [err]
 
-foreign import javascript unsafe "new Error($1)"
-  jsNewError :: JSString -> IO JSVal
+jsNewError :: Text -> IO JSVal
+jsNewError message = do
+  errorCtor <- DSL.jsg "Error"
+  err <- DSL.new errorCtor [MS.ms message]
+  DSL.freeJSVal errorCtor
+  pure err
 
 readNextChunk :: StreamReader -> IO (Either JSException (Maybe JSVal))
 readNextChunk reader = try @JSException $ do
@@ -165,8 +179,8 @@ streamToJSStream :: Stream (Of ByteString) (ExceptT StreamError IO) () -> IO Rea
 streamToJSStream initialStream = do
   streamRef <- newIORef initialStream
   callbacksRef <- newIORef Nothing
-  jsPull <- mkCallback $ pullNextChunk streamRef callbacksRef
-  jsCancel <- mkCallback $ \_reason -> releaseStreamCallbacks streamRef callbacksRef
+  jsPull <- DSL.asyncCallback1 $ pullNextChunk streamRef callbacksRef
+  jsCancel <- DSL.asyncCallback1 $ \_reason -> releaseStreamCallbacks streamRef callbacksRef
   writeIORef callbacksRef $ Just [jsPull, jsCancel]
   jsCreateStream jsPull jsCancel
   where
@@ -205,7 +219,7 @@ streamToJSStream initialStream = do
         `finally` releaseStreamCallbacks streamRef callbacksRef
 
     mkJSErrorValue :: StreamError -> IO JSVal
-    mkJSErrorValue (StreamError message) = jsNewError (textToJSString message)
+    mkJSErrorValue (StreamError message) = jsNewError message
 
 -- | Creates a JavaScript 'ReadableStream' from a Haskell 'Stream' and ensures
 -- it is cancelled (if not locked) when the callback exits or throws, freeing
@@ -218,12 +232,7 @@ withJSStream stream =
   bracket (streamToJSStream stream) cancelStreamQuietly
   where
     cancelStreamQuietly readableStream =
-      forceCancel readableStream `catch` ignoreJSException
-
-    -- Force the lazy Promise thunk inside `catch` so JS rejections are caught.
-    forceCancel readableStream = do
-      () <- jsCancelStreamIfUnlockedRaw readableStream
-      pure ()
+      jsCancelStreamIfUnlocked readableStream `catch` ignoreJSException
 
     ignoreJSException :: JSException -> IO ()
     ignoreJSException _exception = pure ()

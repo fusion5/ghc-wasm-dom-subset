@@ -1,5 +1,3 @@
-{-# LANGUAGE InterruptibleFFI #-}
-
 module Javascript.Imports.Internal
   ( jsConsoleLog,
     jsLog,
@@ -28,6 +26,8 @@ import Javascript.Imports.Internal.Storage as Exports
 import Javascript.Imports.Internal.StreamReader as Exports
 import Javascript.Imports.Internal.StreamReaderResult as Exports
 import Javascript.Imports.Internal.Uint8Array as Exports
+import Miso.DSL qualified as DSL
+import Miso.FFI qualified as FFI
 import Prelude
 
 -- More inspiration could be taken from
@@ -36,11 +36,16 @@ import Prelude
 -- https://github.com/konn/ghc-wasm-earthly/tree/main/web-sys-hs
 -- https://github.com/konn/ghc-wasm-earthly/tree/main/ghc-wasm-jsobjects
 
-foreign import javascript unsafe "console.log($1)"
-  jsConsoleLog :: JSVal -> IO ()
+jsConsoleLog :: JSVal -> IO ()
+jsConsoleLog value = FFI.consoleLog' [value]
 
-foreign import javascript unsafe "{ console.log(JSON.stringify($1, null, 2)); }"
-  jsLog :: JSVal -> IO ()
+jsLog :: JSVal -> IO ()
+jsLog value = do
+  json <- DSL.jsg "JSON"
+  formatted <- json DSL.# "stringify" $ (value, DSL.jsNull, 2 :: Int)
+  FFI.consoleLog' [formatted]
+  DSL.freeJSVal formatted
+  DSL.freeJSVal json
 
-foreign import javascript interruptible "return await $1;"
-  jsAwait :: JSVal -> IO JSVal
+jsAwait :: JSVal -> IO JSVal
+jsAwait = DSL.await

@@ -15,6 +15,8 @@ import Foreign.Ptr (Ptr, castPtr)
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Miso.DSL qualified as DSL
+import Miso.FFI qualified as FFI
 import Prelude
 
 newtype JSUint8Array = JSUint8Array {uint8ArrayToObject :: Object}
@@ -29,8 +31,12 @@ instance ToJSVal ByteString where
 instance FromJSVal ByteString where
   fromJSVal value = traverse jsUint8ArrayToByteString (checkIfUint8Array value)
 
-foreign import javascript unsafe "$1.length"
-  jsUint8ArrayLength :: JSUint8Array -> IO Int
+jsUint8ArrayLength :: JSUint8Array -> IO Int
+jsUint8ArrayLength (JSUint8Array (Object arr)) = do
+  lengthVal <- FFI.getProperty arr "length"
+  size <- DSL.fromJSValUnchecked lengthVal
+  DSL.freeJSVal lengthVal
+  pure size
 
 foreign import javascript unsafe "new Uint8Array(__exports.memory.buffer).set($1, $2)"
   jsCopyUint8ArrayToRTS :: JSUint8Array -> Ptr Word8 -> IO ()

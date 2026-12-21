@@ -4,20 +4,26 @@ module Javascript.Imports.Internal.HTMLCollection
   )
 where
 
-import Data.Word (Word32)
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Miso.DSL qualified as DSL
+import Miso.FFI qualified as FFI
 import Prelude
 
 newtype HTMLCollection = HTMLCollection {htmlCollectionToObject :: Object}
   deriving (ToJSVal)
 
-foreign import javascript unsafe "$1.length"
-  jsHTMLCollectionLength :: HTMLCollection -> IO Word32
+jsHTMLCollectionLength :: HTMLCollection -> IO Int
+jsHTMLCollectionLength (HTMLCollection (Object collection)) = do
+  lengthVal <- FFI.getProperty collection "length"
+  size <- DSL.fromJSValUnchecked lengthVal
+  DSL.freeJSVal lengthVal
+  pure size
 
-foreign import javascript unsafe "$1.item($2)"
-  jsHTMLCollectionItem :: HTMLCollection -> Word32 -> IO JSVal
+jsHTMLCollectionItem :: HTMLCollection -> Int -> IO JSVal
+jsHTMLCollectionItem (HTMLCollection (Object collection)) index =
+  FFI.callFunction collection "item" [index]
 
 htmlCollectionToList :: HTMLCollection -> IO [JSVal]
 htmlCollectionToList collection =

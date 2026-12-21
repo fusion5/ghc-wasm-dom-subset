@@ -81,6 +81,7 @@ library
     , base
     , bytestring
     , ghc-wasm-dom-subset:ghc-wasm-dom-subset-compat
+    , miso
     , ram
     , streaming
     , text
@@ -101,6 +102,7 @@ library ghc-wasm-dom-subset-compat
   build-depends:
     , base
     , ghc
+    , miso
 
   hs-source-dirs:  src-compat
 
@@ -132,6 +134,7 @@ test-suite ghc-wasm-dom-subset-test
     , ghc-wasm-dom-subset
     , ghc-wasm-dom-subset:ghc-wasm-dom-subset-compat
     , hspec
+    , miso
     , QuickCheck
     , quickcheck-instances
     , streaming

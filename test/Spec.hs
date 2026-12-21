@@ -19,6 +19,8 @@ import GHC.Generics (Generic)
 import GHC.Wasm
 import Javascript.Imports
 import LeakSpec (leakSpec)
+import Miso.DSL qualified as DSL
+import Miso.FFI qualified as FFI
 import Prelude
 import Streaming.Prelude qualified as S
 import Test.Hspec
@@ -31,14 +33,37 @@ import TestUtils (shouldBeJust, shouldBeLeft, shouldBeRight)
 
 -- Test-only DOM fixture helpers
 
-foreign import javascript unsafe "document.body.innerHTML = $1"
-  setBodyHTML :: JSString -> IO ()
+setBodyHTML :: JSString -> IO ()
+setBodyHTML html = do
+  document <- DSL.jsg "document"
+  body <- FFI.getProperty document "body"
+  DSL.setField body "innerHTML" (unwrapJSString html)
+  DSL.freeJSVal body
+  DSL.freeJSVal document
 
-foreign import javascript unsafe "document.getElementById($1).dispatchEvent(new Event($2, { cancelable: true }))"
-  dispatchEventById :: JSString -> JSString -> IO Bool
+dispatchEventById :: JSString -> JSString -> IO Bool
+dispatchEventById elementId eventName = do
+  document <- DSL.jsg "document"
+  element <- FFI.callFunction document "getElementById" [unwrapJSString elementId]
+  opts <- DSL.createWith [("cancelable", True)]
+  FFI.Event event <- FFI.newEvent (unwrapJSString eventName, DSL.unObject opts)
+  resultVal <- FFI.callFunction element "dispatchEvent" [event]
+  result <- DSL.fromJSValUnchecked resultVal
+  DSL.freeJSVal resultVal
+  DSL.freeJSVal event
+  DSL.freeJSVal (DSL.unObject opts)
+  DSL.freeJSVal element
+  DSL.freeJSVal document
+  pure result
 
-foreign import javascript unsafe "new File([$1], $2)"
-  mkTestFile :: JSVal -> JSString -> IO JSVal
+mkTestFile :: JSVal -> JSString -> IO JSVal
+mkTestFile content name = do
+  fileCtor <- DSL.jsg "File"
+  parts <- DSL.toJSVal [content]
+  file <- DSL.new fileCtor (parts, unwrapJSString name)
+  DSL.freeJSVal parts
+  DSL.freeJSVal fileCtor
+  pure file
 
 clearStorage :: IO ()
 clearStorage = do

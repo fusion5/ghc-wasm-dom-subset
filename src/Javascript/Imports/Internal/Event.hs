@@ -7,6 +7,7 @@ where
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Miso.FFI qualified as FFI
 import Prelude
 
 newtype Event = Event {eventToObject :: Object}
@@ -22,5 +23,5 @@ instance FromJSVal Event where
         then Just $ Event $ Object value
         else Nothing
 
-foreign import javascript unsafe "$1.preventDefault()"
-  jsEventPreventDefault :: Event -> IO ()
+jsEventPreventDefault :: Event -> IO ()
+jsEventPreventDefault (Event (Object event)) = FFI.eventPreventDefault event

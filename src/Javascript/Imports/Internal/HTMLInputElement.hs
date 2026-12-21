@@ -10,6 +10,8 @@ import GHC.Wasm
 import Javascript.Imports.Internal.HTMLElement
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
+import Miso.DSL qualified as DSL
+import Miso.FFI qualified as FFI
 import Prelude
 
 newtype HTMLInputElement = HTMLInputElement {htmlInputElementToHTMLElement :: HTMLElement}
@@ -31,8 +33,13 @@ checkIfHTMLInputElement element@(HTMLElement (Object javascriptValue)) =
     then Just $ HTMLInputElement element
     else Nothing
 
-foreign import javascript unsafe "$1.checked"
-  jsGetChecked :: HTMLInputElement -> IO Bool
+jsGetChecked :: HTMLInputElement -> IO Bool
+jsGetChecked (HTMLInputElement (HTMLElement (Object input))) = do
+  checkedVal <- FFI.getProperty input "checked"
+  checked <- DSL.fromJSValUnchecked checkedVal
+  DSL.freeJSVal checkedVal
+  pure checked
 
-foreign import javascript unsafe "$1.checked = Boolean($2)"
-  jsSetChecked :: HTMLInputElement -> Bool -> IO ()
+jsSetChecked :: HTMLInputElement -> Bool -> IO ()
+jsSetChecked (HTMLInputElement (HTMLElement (Object input))) checked =
+  DSL.setField input "checked" checked

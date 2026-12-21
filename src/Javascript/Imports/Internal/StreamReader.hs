@@ -5,17 +5,24 @@ module Javascript.Imports.Internal.StreamReader
   )
 where
 
+import Control.Exception (finally)
 import Javascript.Imports.Internal.JSVal (ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
 import Javascript.Imports.Internal.StreamReaderResult
+import Miso.DSL qualified as DSL
+import Miso.FFI qualified as FFI
 import Prelude
 
 newtype StreamReader = StreamReader {streamReaderToObject :: Object}
   deriving (ToJSVal)
 
 -- https://developer.mozilla.org/en-US/docs/Web/API/ReadableStreamDefaultReader
-foreign import javascript safe "await $1.read()"
-  jsReaderRead :: StreamReader -> IO StreamReaderResult
+jsReaderRead :: StreamReader -> IO StreamReaderResult
+jsReaderRead (StreamReader (Object reader)) = do
+  promise <- FFI.callFunction reader "read" ()
+  result <- DSL.await promise `finally` DSL.freeJSVal promise
+  pure $ StreamReaderResult $ Object result
 
-foreign import javascript unsafe "$1.releaseLock()"
-  jsReaderReleaseLock :: StreamReader -> IO ()
+jsReaderReleaseLock :: StreamReader -> IO ()
+jsReaderReleaseLock (StreamReader (Object reader)) =
+  DSL.freeJSVal =<< FFI.callFunction reader "releaseLock" ()

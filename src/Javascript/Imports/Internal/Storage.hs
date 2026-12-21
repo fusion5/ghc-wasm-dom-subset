@@ -13,7 +13,10 @@ import Data.Text (Text)
 import GHC.Wasm
 import Javascript.Imports.Internal.JSVal (FromJSVal (..), ToJSVal (..))
 import Javascript.Imports.Internal.Object (Object (..))
-import Javascript.Imports.Internal.Primitives (textToJSString)
+import Javascript.Imports.Internal.Primitives ()
+import Miso.DSL qualified as DSL
+import Miso.FFI qualified as FFI
+import Miso.String qualified as MS
 import Prelude
 
 newtype Storage = Storage {storageToObject :: Object}
@@ -29,35 +32,32 @@ instance FromJSVal Storage where
         then Just $ Storage $ Object value
         else Nothing
 
-foreign import javascript unsafe "window.localStorage"
-  jsLocalStorage :: IO Storage
+jsLocalStorage :: IO Storage
+jsLocalStorage = do
+  window <- DSL.jsg "window"
+  storage <- FFI.getProperty window "localStorage"
+  DSL.freeJSVal window
+  pure $ Storage $ Object storage
 
-foreign import javascript unsafe "window.sessionStorage"
-  jsSessionStorage :: IO Storage
-
-foreign import javascript unsafe "($1).setItem($2, $3)"
-  jsStorageSetItem :: Storage -> JSString -> JSString -> IO ()
-
-foreign import javascript unsafe "($1).getItem($2)"
-  jsStorageGetItem :: Storage -> JSString -> IO JSVal
-
-foreign import javascript unsafe "($1).removeItem($2)"
-  jsStorageRemoveItem :: Storage -> JSString -> IO ()
-
-foreign import javascript unsafe "($1).clear()"
-  jsStorageClear :: Storage -> IO ()
+jsSessionStorage :: IO Storage
+jsSessionStorage = do
+  window <- DSL.jsg "window"
+  storage <- FFI.getProperty window "sessionStorage"
+  DSL.freeJSVal window
+  pure $ Storage $ Object storage
 
 storageSet :: Storage -> Text -> Text -> IO ()
-storageSet storage key value =
-  jsStorageSetItem storage (textToJSString key) (textToJSString value)
+storageSet (Storage (Object storage)) key value =
+  DSL.freeJSVal =<< FFI.callFunction storage "setItem" (MS.ms key, MS.ms value)
 
 storageGet :: Storage -> Text -> IO (Maybe Text)
-storageGet storage key =
-  jsStorageGetItem storage (textToJSString key) >>= fromJSVal
+storageGet (Storage (Object storage)) key =
+  FFI.callFunction storage "getItem" [MS.ms key] >>= fromJSVal
 
 storageRemove :: Storage -> Text -> IO ()
-storageRemove storage key =
-  jsStorageRemoveItem storage (textToJSString key)
+storageRemove (Storage (Object storage)) key =
+  DSL.freeJSVal =<< FFI.callFunction storage "removeItem" [MS.ms key]
 
 storageClear :: Storage -> IO ()
-storageClear = jsStorageClear
+storageClear (Storage (Object storage)) =
+  DSL.freeJSVal =<< FFI.callFunction storage "clear" ()
