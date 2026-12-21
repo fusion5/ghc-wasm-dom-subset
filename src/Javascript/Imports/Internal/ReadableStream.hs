@@ -28,7 +28,7 @@ import Javascript.Imports.Internal.DSL
     withCallFunction,
     withCreateWith,
     withGetProperty,
-    withJSG,
+    withGlobal,
   )
 import Javascript.Imports.Internal.Object (Object (..))
 import Javascript.Imports.Internal.StreamReader
@@ -67,7 +67,7 @@ instance FromJSVal ReadableStream where
 jsCreateStream :: JSVal -> JSVal -> IO ReadableStream
 jsCreateStream jsPull jsCancel =
   withCreateWith [("pull", jsPull), ("cancel", jsCancel)] $ \underlyingSource ->
-    withJSG "ReadableStream" $ \readableStreamCtor ->
+    withGlobal "ReadableStream" $ \readableStreamCtor ->
       ReadableStream . Object <$> jsNew readableStreamCtor [underlyingSource]
 
 jsReadableStreamReader :: ReadableStream -> IO StreamReader
@@ -98,7 +98,7 @@ jsError controller err =
 
 jsNewError :: Text -> IO JSVal
 jsNewError message =
-  withJSG "Error" $ \errorCtor ->
+  withGlobal "Error" $ \errorCtor ->
     jsNew errorCtor [MS.ms message]
 
 readNextChunk :: StreamReader -> IO (Either JSException (Maybe JSVal))

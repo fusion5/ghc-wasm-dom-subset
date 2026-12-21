@@ -1,8 +1,7 @@
 module Javascript.Imports.Internal.DSL
   ( withJSVal,
-    withJSG,
-    withJSG0,
-    withJSG2,
+    withGlobal,
+    withCallGlobal,
     withGetProperty,
     withCallFunction,
     callFunction_,
@@ -31,14 +30,11 @@ import Prelude
 withJSVal :: IO JSVal -> (JSVal -> IO a) -> IO a
 withJSVal acquire = bracket acquire DSL.freeJSVal
 
-withJSG :: Text -> (JSVal -> IO a) -> IO a
-withJSG name = withJSVal (DSL.jsg (MS.ms name))
+withGlobal :: Text -> (JSVal -> IO a) -> IO a
+withGlobal name = withJSVal (DSL.jsg (MS.ms name))
 
-withJSG0 :: Text -> (JSVal -> IO a) -> IO a
-withJSG0 name = withJSVal (DSL.jsg0 (MS.ms name))
-
-withJSG2 :: (ToJSVal arg1, ToJSVal arg2) => Text -> arg1 -> arg2 -> (JSVal -> IO a) -> IO a
-withJSG2 name arg1 arg2 = withJSVal (DSL.jsg2 (MS.ms name) arg1 arg2)
+withCallGlobal :: (DSL.ToArgs args) => Text -> args -> (JSVal -> IO a) -> IO a
+withCallGlobal name args = withJSVal (DSL.jsgf (MS.ms name) args)
 
 withGetProperty :: JSVal -> Text -> (JSVal -> IO a) -> IO a
 withGetProperty obj prop = withJSVal (FFI.getProperty obj (MS.ms prop))

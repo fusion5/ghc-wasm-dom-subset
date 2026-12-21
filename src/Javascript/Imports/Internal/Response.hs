@@ -30,10 +30,10 @@ import Javascript.Imports.Internal.DSL
     jsSetProperty,
     withAwait,
     withCallFunction,
+    withCallGlobal,
     withCreate,
     withGetProperty,
-    withJSG,
-    withJSG2,
+    withGlobal,
     withJSVal,
     withNew,
   )
@@ -115,7 +115,7 @@ jsFetch url options = do
   result <- try @JSException $
     withCreate $ \initObj -> do
       populateFetchInit options initObj
-      withJSG2 "fetch" (MS.ms url) initObj $ \promise ->
+      withCallGlobal "fetch" (MS.ms url, initObj) $ \promise ->
         Response . Object <$> awaitStrict promise
   pure $ first (FetchError . T.pack . show) result
 
@@ -153,7 +153,7 @@ jsResponseBytes :: Response -> IO ByteString
 jsResponseBytes (Response (Object rawResponse)) =
   withCallFunction rawResponse "arrayBuffer" () $ \promise ->
     withAwait promise $ \arrayBuffer ->
-      withJSG "Uint8Array" $ \uint8Ctor ->
+      withGlobal "Uint8Array" $ \uint8Ctor ->
         withNew uint8Ctor [arrayBuffer] $ \rawUint8 ->
           jsUint8ArrayToByteString (JSUint8Array (Object rawUint8))
 

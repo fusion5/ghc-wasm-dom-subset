@@ -32,13 +32,13 @@ import TestUtils (shouldBeJust, shouldBeLeft, shouldBeRight)
 
 setBodyHTML :: JSString -> IO ()
 setBodyHTML html =
-  withJSG "document" $ \document ->
+  withGlobal "document" $ \document ->
     withGetProperty document "body" $ \body ->
       jsSetProperty body "innerHTML" (unwrapJSString html)
 
 dispatchEventById :: JSString -> JSString -> IO Bool
 dispatchEventById elementId eventName =
-  withJSG "document" $ \document ->
+  withGlobal "document" $ \document ->
     withCallFunction document "getElementById" [unwrapJSString elementId] $ \element ->
       withCreateWith [("cancelable", True)] $ \opts ->
         withNewEvent (unwrapJSString eventName, opts) $ \event ->
@@ -46,13 +46,13 @@ dispatchEventById elementId eventName =
 
 mkTestFile :: JSVal -> JSString -> IO JSVal
 mkTestFile content name =
-  withJSG "File" $ \fileCtor ->
+  withGlobal "File" $ \fileCtor ->
     withToJSVal [content] $ \parts ->
       jsNew fileCtor (parts, unwrapJSString name)
 
 setInputFiles :: HTMLInputElement -> [JSVal] -> IO ()
 setInputFiles input rawFiles =
-  withJSG "DataTransfer" $ \dtCtor ->
+  withGlobal "DataTransfer" $ \dtCtor ->
     withNew dtCtor () $ \dt ->
       withGetProperty dt "items" $ \items -> do
         forM_ rawFiles $ \file -> callFunction_ items "add" [file]

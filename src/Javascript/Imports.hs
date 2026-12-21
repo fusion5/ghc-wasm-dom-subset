@@ -118,9 +118,8 @@ module Javascript.Imports
 
     -- * Runtime & JSVal lifecycle helpers
     withJSVal,
-    withJSG,
-    withJSG0,
-    withJSG2,
+    withGlobal,
+    withCallGlobal,
     withGetProperty,
     withCallFunction,
     callFunction_,

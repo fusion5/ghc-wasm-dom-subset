@@ -21,10 +21,10 @@ import System.Mem.Weak (Weak, deRefWeak)
 import Test.Hspec
 
 getLiveJSVals :: IO Int
-getLiveJSVals = withJSG0 "__liveJSVals" fromJSValUnchecked
+getLiveJSVals = withCallGlobal "__liveJSVals" () fromJSValUnchecked
 
 getWasmMemoryBytes :: IO Int
-getWasmMemoryBytes = withJSG0 "__wasmMemoryBytes" fromJSValUnchecked
+getWasmMemoryBytes = withCallGlobal "__wasmMemoryBytes" () fromJSValUnchecked
 
 leakSpec :: Spec
 leakSpec = describe "Web Streams memory leaks" $ do

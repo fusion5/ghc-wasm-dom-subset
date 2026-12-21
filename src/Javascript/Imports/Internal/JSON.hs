@@ -19,7 +19,7 @@ import Data.Word (Word8)
 import Foreign.C.Types (CChar)
 import Foreign.Ptr (Ptr)
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (withGetProperty, withJSG)
+import Javascript.Imports.Internal.DSL (withGetProperty, withGlobal)
 import Miso.DSL (FromJSVal (..))
 import Miso.FFI qualified as FFI
 import Prelude
@@ -36,12 +36,12 @@ jsStringUtf16Length javascriptString =
 
 jsJSONParse :: JSString -> IO JSVal
 jsJSONParse javascriptString =
-  withJSG "JSON" $ \json ->
+  withGlobal "JSON" $ \json ->
     FFI.callFunction json "parse" [unwrapJSString javascriptString]
 
 jsJSONStringify :: JSVal -> IO JSString
 jsJSONStringify value =
-  withJSG "JSON" $ \json ->
+  withGlobal "JSON" $ \json ->
     JSString <$> FFI.callFunction json "stringify" [value]
 
 jsStringToUtf8ByteString :: JSString -> IO ByteString

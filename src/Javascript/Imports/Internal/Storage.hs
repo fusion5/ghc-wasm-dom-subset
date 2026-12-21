@@ -11,7 +11,7 @@ where
 
 import Data.Text (Text)
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (callFunction_, withJSG)
+import Javascript.Imports.Internal.DSL (callFunction_, withGlobal)
 import Javascript.Imports.Internal.Object (Object (..))
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.FFI qualified as FFI
@@ -33,12 +33,12 @@ instance FromJSVal Storage where
 
 jsLocalStorage :: IO Storage
 jsLocalStorage =
-  withJSG "window" $ \window ->
+  withGlobal "window" $ \window ->
     Storage . Object <$> FFI.getProperty window "localStorage"
 
 jsSessionStorage :: IO Storage
 jsSessionStorage =
-  withJSG "window" $ \window ->
+  withGlobal "window" $ \window ->
     Storage . Object <$> FFI.getProperty window "sessionStorage"
 
 storageSet :: Storage -> Text -> Text -> IO ()

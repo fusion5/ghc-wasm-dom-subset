@@ -43,7 +43,7 @@ jsConsoleLog value = FFI.consoleLog' [value]
 
 jsLog :: JSVal -> IO ()
 jsLog value =
-  withJSG "JSON" $ \json ->
+  withGlobal "JSON" $ \json ->
     withCallFunction json "stringify" (value, DSL.jsNull, 2 :: Int) $ \formatted ->
       FFI.consoleLog' [formatted]
 
