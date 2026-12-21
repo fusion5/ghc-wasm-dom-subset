@@ -328,19 +328,16 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       (isNothing <$> fromJSVal @HTMLFormElement rawDiv) `shouldReturn` True
       (isNothing <$> fromJSVal @HTMLInputElement rawDiv) `shouldReturn` True
 
-    it "round-trips Storage, Crypto, Array, JSUint8Array, and ReadableStream wrappers" $ do
+    it "round-trips Storage, Crypto, JSUint8Array, and ReadableStream wrappers" $ do
       wrongValue <- toJSVal (42 :: Int)
       localStorage <- jsLocalStorage
       sessionStorage <- jsSessionStorage
       crypto <- jsCrypto
-      rawArray <- toJSVal ([1, 2] :: [Int])
-      array <- fromJSVal @Array rawArray >>= shouldBeJust
       uint8Array <- byteStringToJSUint8Array "abc"
       readableStream <- streamToJSStream (S.yield ("x" :: ByteString))
       shouldRoundTripWrapper localStorage wrongValue
       shouldRoundTripWrapper sessionStorage wrongValue
       shouldRoundTripWrapper crypto wrongValue
-      shouldRoundTripWrapper array wrongValue
       shouldRoundTripWrapper uint8Array wrongValue
       shouldRoundTripWrapper readableStream wrongValue
       jsCancelStream readableStream

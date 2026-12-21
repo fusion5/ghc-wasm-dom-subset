@@ -9,7 +9,6 @@ module Javascript.Imports.Internal
 where
 
 import GHC.Wasm
-import Javascript.Imports.Internal.Array as Exports
 import Javascript.Imports.Internal.Crypto as Exports
 import Javascript.Imports.Internal.Document as Exports
 import Javascript.Imports.Internal.Event as Exports

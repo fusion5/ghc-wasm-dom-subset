@@ -56,7 +56,6 @@ library
   exposed-modules: Javascript.Imports
   other-modules:
     Javascript.Imports.Internal
-    Javascript.Imports.Internal.Array
     Javascript.Imports.Internal.Crypto
     Javascript.Imports.Internal.Document
     Javascript.Imports.Internal.Event

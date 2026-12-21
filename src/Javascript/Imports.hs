@@ -5,13 +5,11 @@ module Javascript.Imports
     textToJSString,
     jsStringToText,
 
-    -- * Objects & Arrays
+    -- * Objects
     Object,
     jsEmptyObject,
     getObjectField,
     setObjectField,
-    Array,
-    arrayToObject,
 
     -- * Binary data
     JSUint8Array,
