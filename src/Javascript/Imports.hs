@@ -1,5 +1,8 @@
 module Javascript.Imports
-  ( -- * JavaScript value conversion
+  ( -- * Basic WASM/JS types & helpers
+    module GHC.Wasm,
+
+    -- * JavaScript value conversion
     ToJSVal (..),
     FromJSVal (..),
     textToJSString,
