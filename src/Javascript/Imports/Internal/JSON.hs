@@ -19,7 +19,8 @@ import Data.Word (Word8)
 import Foreign.C.Types (CChar)
 import Foreign.Ptr (Ptr)
 import GHC.Wasm
-import Miso.DSL qualified as DSL
+import Javascript.Imports.Internal.DSL (withGetProperty, withJSG)
+import Miso.DSL (FromJSVal (..))
 import Miso.FFI qualified as FFI
 import Prelude
 
@@ -30,25 +31,18 @@ foreign import javascript unsafe "(globalThis.__ghcWasmTextEncoder ??= new TextE
   jsEncodeUtf8Into :: JSString -> Ptr Word8 -> Int -> IO Int
 
 jsStringUtf16Length :: JSString -> IO Int
-jsStringUtf16Length javascriptString = do
-  lengthVal <- FFI.getProperty (unwrapJSString javascriptString) "length"
-  size <- DSL.fromJSValUnchecked lengthVal
-  DSL.freeJSVal lengthVal
-  pure size
+jsStringUtf16Length javascriptString =
+  withGetProperty (unwrapJSString javascriptString) "length" fromJSValUnchecked
 
 jsJSONParse :: JSString -> IO JSVal
-jsJSONParse javascriptString = do
-  json <- DSL.jsg "JSON"
-  parsed <- FFI.callFunction json "parse" [unwrapJSString javascriptString]
-  DSL.freeJSVal json
-  pure parsed
+jsJSONParse javascriptString =
+  withJSG "JSON" $ \json ->
+    FFI.callFunction json "parse" [unwrapJSString javascriptString]
 
 jsJSONStringify :: JSVal -> IO JSString
-jsJSONStringify value = do
-  json <- DSL.jsg "JSON"
-  stringified <- FFI.callFunction json "stringify" [value]
-  DSL.freeJSVal json
-  pure (JSString stringified)
+jsJSONStringify value =
+  withJSG "JSON" $ \json ->
+    JSString <$> FFI.callFunction json "stringify" [value]
 
 jsStringToUtf8ByteString :: JSString -> IO ByteString
 jsStringToUtf8ByteString javascriptString = do

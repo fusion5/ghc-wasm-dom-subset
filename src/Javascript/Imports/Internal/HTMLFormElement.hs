@@ -6,11 +6,10 @@ module Javascript.Imports.Internal.HTMLFormElement
 where
 
 import GHC.Wasm
+import Javascript.Imports.Internal.DSL (callFunction_)
 import Javascript.Imports.Internal.HTMLElement
 import Javascript.Imports.Internal.Object (Object (..))
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
-import Miso.DSL qualified as DSL
-import Miso.FFI qualified as FFI
 import Prelude
 
 newtype HTMLFormElement = HTMLFormElement {htmlFormElementToHTMLElement :: HTMLElement}
@@ -28,7 +27,7 @@ foreign import javascript unsafe "$1 instanceof HTMLFormElement"
 
 jsHTMLFormElementSubmit :: HTMLFormElement -> IO ()
 jsHTMLFormElementSubmit (HTMLFormElement (HTMLElement (Object form))) =
-  DSL.freeJSVal =<< FFI.callFunction form "submit" ()
+  callFunction_ form "submit" ()
 
 checkIfHTMLFormElement :: HTMLElement -> Maybe HTMLFormElement
 checkIfHTMLFormElement element@(HTMLElement (Object javascriptValue)) =

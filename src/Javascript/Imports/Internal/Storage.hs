@@ -11,9 +11,9 @@ where
 
 import Data.Text (Text)
 import GHC.Wasm
+import Javascript.Imports.Internal.DSL (callFunction_, withJSG)
 import Javascript.Imports.Internal.Object (Object (..))
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
-import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Miso.String qualified as MS
 import Prelude
@@ -32,22 +32,18 @@ instance FromJSVal Storage where
         else Nothing
 
 jsLocalStorage :: IO Storage
-jsLocalStorage = do
-  window <- DSL.jsg "window"
-  storage <- FFI.getProperty window "localStorage"
-  DSL.freeJSVal window
-  pure $ Storage $ Object storage
+jsLocalStorage =
+  withJSG "window" $ \window ->
+    Storage . Object <$> FFI.getProperty window "localStorage"
 
 jsSessionStorage :: IO Storage
-jsSessionStorage = do
-  window <- DSL.jsg "window"
-  storage <- FFI.getProperty window "sessionStorage"
-  DSL.freeJSVal window
-  pure $ Storage $ Object storage
+jsSessionStorage =
+  withJSG "window" $ \window ->
+    Storage . Object <$> FFI.getProperty window "sessionStorage"
 
 storageSet :: Storage -> Text -> Text -> IO ()
 storageSet (Storage (Object storage)) key value =
-  DSL.freeJSVal =<< FFI.callFunction storage "setItem" (MS.ms key, MS.ms value)
+  callFunction_ storage "setItem" (MS.ms key, MS.ms value)
 
 storageGet :: Storage -> Text -> IO (Maybe Text)
 storageGet (Storage (Object storage)) key =
@@ -55,8 +51,8 @@ storageGet (Storage (Object storage)) key =
 
 storageRemove :: Storage -> Text -> IO ()
 storageRemove (Storage (Object storage)) key =
-  DSL.freeJSVal =<< FFI.callFunction storage "removeItem" [MS.ms key]
+  callFunction_ storage "removeItem" [MS.ms key]
 
 storageClear :: Storage -> IO ()
 storageClear (Storage (Object storage)) =
-  DSL.freeJSVal =<< FFI.callFunction storage "clear" ()
+  callFunction_ storage "clear" ()

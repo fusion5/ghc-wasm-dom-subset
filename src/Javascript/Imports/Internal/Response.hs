@@ -17,7 +17,7 @@ module Javascript.Imports.Internal.Response
   )
 where
 
-import Control.Exception (evaluate, finally, try)
+import Control.Exception (try)
 import Control.Monad (forM_, unless)
 import Data.Aeson qualified as Aeson
 import Data.Bifunctor (first)
@@ -25,6 +25,18 @@ import Data.ByteString (ByteString)
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Wasm
+import Javascript.Imports.Internal.DSL
+  ( awaitStrict,
+    jsSetProperty,
+    withAwait,
+    withCallFunction,
+    withCreate,
+    withGetProperty,
+    withJSG,
+    withJSG2,
+    withJSVal,
+    withNew,
+  )
 import Javascript.Imports.Internal.JSON (decodeJSString)
 import Javascript.Imports.Internal.Object (Object (..))
 import Javascript.Imports.Internal.ReadableStream (ReadableStream)
@@ -34,7 +46,6 @@ import Javascript.Imports.Internal.Uint8Array
     jsUint8ArrayToByteString,
   )
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
-import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Miso.String qualified as MS
 import Prelude
@@ -75,98 +86,78 @@ instance FromJSVal Response where
         then Just $ Response $ Object value
         else Nothing
 
-buildFetchInit :: FetchOptions -> IO DSL.Object
-buildFetchInit options = do
-  initObj <- DSL.create
-  DSL.setProp "method" (MS.ms (fetchMethod options)) initObj
-  unless (null (fetchHeaders options)) $ do
-    headersObj <- DSL.create
-    forM_ (fetchHeaders options) $ \(key, value) ->
-      DSL.setProp (MS.ms key) (MS.ms value) headersObj
-    DSL.setProp "headers" (DSL.unObject headersObj) initObj
-    DSL.freeJSVal (DSL.unObject headersObj)
-  case fetchBody options of
-    Nothing -> pure ()
-    Just (BodyText text) ->
-      DSL.setProp "body" (MS.ms text) initObj
-    Just (BodyBytes bytes) -> do
-      uint8Array <- byteStringToJSUint8Array bytes
-      rawBytes <- toJSVal uint8Array
-      DSL.setProp "body" rawBytes initObj
-      DSL.freeJSVal rawBytes
-    Just (BodyStream stream) -> do
-      rawStream <- toJSVal stream
-      DSL.setProp "body" rawStream initObj
-      DSL.setProp "duplex" ("half" :: MS.MisoString) initObj
-    Just (BodyJSVal value) ->
-      DSL.setProp "body" value initObj
-  pure initObj
+populateFetchInit :: FetchOptions -> JSVal -> IO ()
+populateFetchInit options initObj = do
+  jsSetProperty initObj "method" (MS.ms (fetchMethod options))
+  unless (null (fetchHeaders options)) $
+    withCreate $ \headersObj -> do
+      forM_ (fetchHeaders options) $ \(key, value) ->
+        jsSetProperty headersObj key (MS.ms value)
+      jsSetProperty initObj "headers" headersObj
+  setFetchBody initObj (fetchBody options)
 
-awaitStrict :: JSVal -> IO JSVal
-awaitStrict promise = (DSL.await promise >>= evaluate) `finally` DSL.freeJSVal promise
+setFetchBody :: JSVal -> Maybe FetchBody -> IO ()
+setFetchBody _ Nothing = pure ()
+setFetchBody initObj (Just (BodyText text)) =
+  jsSetProperty initObj "body" (MS.ms text)
+setFetchBody initObj (Just (BodyBytes bytes)) =
+  withJSVal (byteStringToJSUint8Array bytes >>= toJSVal) $ \rawBytes ->
+    jsSetProperty initObj "body" rawBytes
+setFetchBody initObj (Just (BodyStream stream)) = do
+  rawStream <- toJSVal stream
+  jsSetProperty initObj "body" rawStream
+  jsSetProperty initObj "duplex" ("half" :: MS.MisoString)
+setFetchBody initObj (Just (BodyJSVal value)) =
+  jsSetProperty initObj "body" value
 
 jsFetch :: Text -> FetchOptions -> IO (Either FetchError Response)
 jsFetch url options = do
-  initObj <- buildFetchInit options
-  result <- try @JSException $ do
-    promise <-
-      DSL.jsg2 "fetch" (MS.ms url) (DSL.unObject initObj)
-        `finally` DSL.freeJSVal (DSL.unObject initObj)
-    rawResponse <- awaitStrict promise
-    pure $ Response $ Object rawResponse
+  result <- try @JSException $
+    withCreate $ \initObj -> do
+      populateFetchInit options initObj
+      withJSG2 "fetch" (MS.ms url) initObj $ \promise ->
+        Response . Object <$> awaitStrict promise
   pure $ first (FetchError . T.pack . show) result
 
 jsResponseStatus :: Response -> IO Int
-jsResponseStatus (Response (Object rawResponse)) = do
-  statusVal <- FFI.getProperty rawResponse "status"
-  status <- DSL.fromJSValUnchecked statusVal
-  DSL.freeJSVal statusVal
-  pure status
+jsResponseStatus (Response (Object rawResponse)) =
+  withGetProperty rawResponse "status" fromJSValUnchecked
 
 jsResponseOk :: Response -> IO Bool
-jsResponseOk (Response (Object rawResponse)) = do
-  okVal <- FFI.getProperty rawResponse "ok"
-  ok <- DSL.fromJSValUnchecked okVal
-  DSL.freeJSVal okVal
-  pure ok
+jsResponseOk (Response (Object rawResponse)) =
+  withGetProperty rawResponse "ok" fromJSValUnchecked
 
 jsResponseStatusText :: Response -> IO Text
 jsResponseStatusText (Response (Object rawResponse)) =
-  FFI.getProperty rawResponse "statusText" >>= DSL.fromJSValUnchecked
+  FFI.getProperty rawResponse "statusText" >>= fromJSValUnchecked
 
 jsResponseUrl :: Response -> IO Text
 jsResponseUrl (Response (Object rawResponse)) =
-  FFI.getProperty rawResponse "url" >>= DSL.fromJSValUnchecked
+  FFI.getProperty rawResponse "url" >>= fromJSValUnchecked
 
 jsResponseGetHeader :: Response -> Text -> IO (Maybe Text)
-jsResponseGetHeader (Response (Object rawResponse)) headerName = do
-  headers <- FFI.getProperty rawResponse "headers"
-  headerVal <- FFI.callFunction headers "get" [MS.ms headerName] `finally` DSL.freeJSVal headers
-  fromJSVal headerVal
+jsResponseGetHeader (Response (Object rawResponse)) headerName =
+  withGetProperty rawResponse "headers" $ \headers ->
+    FFI.callFunction headers "get" [MS.ms headerName] >>= fromJSVal
 
 jsResponseBody :: Response -> IO (Maybe ReadableStream)
 jsResponseBody (Response (Object rawResponse)) =
   FFI.getProperty rawResponse "body" >>= fromJSVal
 
 jsResponseText :: Response -> IO Text
-jsResponseText (Response (Object rawResponse)) = do
-  promise <- FFI.callFunction rawResponse "text" ()
-  textVal <- awaitStrict promise
-  DSL.fromJSValUnchecked textVal
+jsResponseText (Response (Object rawResponse)) =
+  withCallFunction rawResponse "text" () $ \promise ->
+    awaitStrict promise >>= fromJSValUnchecked
 
 jsResponseBytes :: Response -> IO ByteString
-jsResponseBytes (Response (Object rawResponse)) = do
-  promise <- FFI.callFunction rawResponse "arrayBuffer" ()
-  arrayBuffer <- awaitStrict promise
-  uint8Ctor <- DSL.jsg "Uint8Array"
-  rawUint8 <-
-    DSL.new uint8Ctor [arrayBuffer]
-      `finally` (DSL.freeJSVal uint8Ctor >> DSL.freeJSVal arrayBuffer)
-  jsUint8ArrayToByteString (JSUint8Array (Object rawUint8))
-    `finally` DSL.freeJSVal rawUint8
+jsResponseBytes (Response (Object rawResponse)) =
+  withCallFunction rawResponse "arrayBuffer" () $ \promise ->
+    withAwait promise $ \arrayBuffer ->
+      withJSG "Uint8Array" $ \uint8Ctor ->
+        withNew uint8Ctor [arrayBuffer] $ \rawUint8 ->
+          jsUint8ArrayToByteString (JSUint8Array (Object rawUint8))
 
 jsResponseAeson :: (Aeson.FromJSON a) => Response -> IO (Either Text a)
-jsResponseAeson (Response (Object rawResponse)) = do
-  promise <- FFI.callFunction rawResponse "text" ()
-  textVal <- awaitStrict promise
-  decodeJSString (JSString textVal) `finally` DSL.freeJSVal textVal
+jsResponseAeson (Response (Object rawResponse)) =
+  withCallFunction rawResponse "text" () $ \promise ->
+    withAwait promise (decodeJSString . JSString)

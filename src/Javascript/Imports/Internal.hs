@@ -10,6 +10,7 @@ where
 
 import GHC.Wasm
 import Javascript.Imports.Internal.Crypto as Exports
+import Javascript.Imports.Internal.DSL as Exports
 import Javascript.Imports.Internal.Document as Exports
 import Javascript.Imports.Internal.Event as Exports
 import Javascript.Imports.Internal.EventListener as Exports
@@ -41,12 +42,10 @@ jsConsoleLog :: JSVal -> IO ()
 jsConsoleLog value = FFI.consoleLog' [value]
 
 jsLog :: JSVal -> IO ()
-jsLog value = do
-  json <- DSL.jsg "JSON"
-  formatted <- json DSL.# "stringify" $ (value, DSL.jsNull, 2 :: Int)
-  FFI.consoleLog' [formatted]
-  DSL.freeJSVal formatted
-  DSL.freeJSVal json
+jsLog value =
+  withJSG "JSON" $ \json ->
+    withCallFunction json "stringify" (value, DSL.jsNull, 2 :: Int) $ \formatted ->
+      FFI.consoleLog' [formatted]
 
 jsAwait :: JSVal -> IO JSVal
 jsAwait = DSL.await

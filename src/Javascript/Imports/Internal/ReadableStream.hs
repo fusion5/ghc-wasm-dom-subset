@@ -21,6 +21,15 @@ import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Wasm
+import Javascript.Imports.Internal.DSL
+  ( callFunction_,
+    jsNew,
+    withAwait,
+    withCallFunction,
+    withCreateWith,
+    withGetProperty,
+    withJSG,
+  )
 import Javascript.Imports.Internal.Object (Object (..))
 import Javascript.Imports.Internal.StreamReader
   ( StreamReader (..),
@@ -56,49 +65,41 @@ instance FromJSVal ReadableStream where
         else Nothing
 
 jsCreateStream :: JSVal -> JSVal -> IO ReadableStream
-jsCreateStream jsPull jsCancel = do
-  underlyingSource <- DSL.createWith [("pull", jsPull), ("cancel", jsCancel)]
-  readableStreamCtor <- DSL.jsg "ReadableStream"
-  stream <- DSL.new readableStreamCtor [DSL.unObject underlyingSource]
-  DSL.freeJSVal readableStreamCtor
-  DSL.freeJSVal (DSL.unObject underlyingSource)
-  pure $ ReadableStream $ Object stream
+jsCreateStream jsPull jsCancel =
+  withCreateWith [("pull", jsPull), ("cancel", jsCancel)] $ \underlyingSource ->
+    withJSG "ReadableStream" $ \readableStreamCtor ->
+      ReadableStream . Object <$> jsNew readableStreamCtor [underlyingSource]
 
 jsReadableStreamReader :: ReadableStream -> IO StreamReader
 jsReadableStreamReader (ReadableStream (Object readableStream)) =
   StreamReader . Object <$> FFI.callFunction readableStream "getReader" ()
 
 jsCancelStream :: ReadableStream -> IO ()
-jsCancelStream (ReadableStream (Object readableStream)) = do
-  promise <- FFI.callFunction readableStream "cancel" ()
-  result <- DSL.await promise `finally` DSL.freeJSVal promise
-  DSL.freeJSVal result
+jsCancelStream (ReadableStream (Object readableStream)) =
+  withCallFunction readableStream "cancel" () $ \promise ->
+    withAwait promise (const (pure ()))
 
 jsCancelStreamIfUnlocked :: ReadableStream -> IO ()
 jsCancelStreamIfUnlocked readableStream@(ReadableStream (Object rawStream)) = do
-  lockedVal <- FFI.getProperty rawStream "locked"
-  locked <- DSL.fromJSValUnchecked lockedVal
-  DSL.freeJSVal lockedVal
+  locked <- withGetProperty rawStream "locked" fromJSValUnchecked
   unless locked $ jsCancelStream readableStream
 
 jsEnqueue :: JSVal -> JSUint8Array -> IO ()
 jsEnqueue controller (JSUint8Array (Object chunk)) =
-  DSL.freeJSVal =<< FFI.callFunction controller "enqueue" [chunk]
+  callFunction_ controller "enqueue" [chunk]
 
 jsClose :: JSVal -> IO ()
 jsClose controller =
-  DSL.freeJSVal =<< FFI.callFunction controller "close" ()
+  callFunction_ controller "close" ()
 
 jsError :: JSVal -> JSVal -> IO ()
 jsError controller err =
-  DSL.freeJSVal =<< FFI.callFunction controller "error" [err]
+  callFunction_ controller "error" [err]
 
 jsNewError :: Text -> IO JSVal
-jsNewError message = do
-  errorCtor <- DSL.jsg "Error"
-  err <- DSL.new errorCtor [MS.ms message]
-  DSL.freeJSVal errorCtor
-  pure err
+jsNewError message =
+  withJSG "Error" $ \errorCtor ->
+    jsNew errorCtor [MS.ms message]
 
 readNextChunk :: StreamReader -> IO (Either JSException (Maybe JSVal))
 readNextChunk reader = try @JSException $ do

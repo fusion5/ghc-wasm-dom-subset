@@ -13,7 +13,6 @@ import Data.IORef (IORef, mkWeakIORef, newIORef, readIORef)
 import Data.Maybe (isNothing)
 import Data.Word (Word8)
 import Javascript.Imports
-import Miso.DSL qualified as DSL
 import Prelude
 import Streaming.Prelude (Of, Stream)
 import Streaming.Prelude qualified as S
@@ -22,18 +21,10 @@ import System.Mem.Weak (Weak, deRefWeak)
 import Test.Hspec
 
 getLiveJSVals :: IO Int
-getLiveJSVals = do
-  val <- DSL.jsg0 "__liveJSVals"
-  count <- DSL.fromJSValUnchecked val
-  DSL.freeJSVal val
-  pure count
+getLiveJSVals = withJSG0 "__liveJSVals" fromJSValUnchecked
 
 getWasmMemoryBytes :: IO Int
-getWasmMemoryBytes = do
-  val <- DSL.jsg0 "__wasmMemoryBytes"
-  bytes <- DSL.fromJSValUnchecked val
-  DSL.freeJSVal val
-  pure bytes
+getWasmMemoryBytes = withJSG0 "__wasmMemoryBytes" fromJSValUnchecked
 
 leakSpec :: Spec
 leakSpec = describe "Web Streams memory leaks" $ do

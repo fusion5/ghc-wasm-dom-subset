@@ -116,7 +116,22 @@ module Javascript.Imports
     aesonToJSValString,
     jsValToAeson,
 
-    -- * Runtime helpers
+    -- * Runtime & JSVal lifecycle helpers
+    withJSVal,
+    withJSG,
+    withJSG0,
+    withJSG2,
+    withGetProperty,
+    withCallFunction,
+    callFunction_,
+    withCreate,
+    withCreateWith,
+    withNew,
+    withNewEvent,
+    withToJSVal,
+    withAwait,
+    jsSetProperty,
+    jsNew,
     jsAwait,
     jsLog,
     logToConsole,

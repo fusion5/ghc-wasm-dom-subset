@@ -16,11 +16,8 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Word (Word16)
 import GHC.Generics (Generic)
-import GHC.Wasm
 import Javascript.Imports
 import LeakSpec (leakSpec)
-import Miso.DSL qualified as DSL
-import Miso.FFI qualified as FFI
 import Prelude
 import Streaming.Prelude qualified as S
 import Test.Hspec
@@ -34,50 +31,34 @@ import TestUtils (shouldBeJust, shouldBeLeft, shouldBeRight)
 -- Test-only DOM fixture helpers
 
 setBodyHTML :: JSString -> IO ()
-setBodyHTML html = do
-  document <- DSL.jsg "document"
-  body <- FFI.getProperty document "body"
-  DSL.setField body "innerHTML" (unwrapJSString html)
-  DSL.freeJSVal body
-  DSL.freeJSVal document
+setBodyHTML html =
+  withJSG "document" $ \document ->
+    withGetProperty document "body" $ \body ->
+      jsSetProperty body "innerHTML" (unwrapJSString html)
 
 dispatchEventById :: JSString -> JSString -> IO Bool
-dispatchEventById elementId eventName = do
-  document <- DSL.jsg "document"
-  element <- FFI.callFunction document "getElementById" [unwrapJSString elementId]
-  opts <- DSL.createWith [("cancelable", True)]
-  FFI.Event event <- FFI.newEvent (unwrapJSString eventName, DSL.unObject opts)
-  resultVal <- FFI.callFunction element "dispatchEvent" [event]
-  result <- DSL.fromJSValUnchecked resultVal
-  DSL.freeJSVal resultVal
-  DSL.freeJSVal event
-  DSL.freeJSVal (DSL.unObject opts)
-  DSL.freeJSVal element
-  DSL.freeJSVal document
-  pure result
+dispatchEventById elementId eventName =
+  withJSG "document" $ \document ->
+    withCallFunction document "getElementById" [unwrapJSString elementId] $ \element ->
+      withCreateWith [("cancelable", True)] $ \opts ->
+        withNewEvent (unwrapJSString eventName, opts) $ \event ->
+          withCallFunction element "dispatchEvent" [event] fromJSValUnchecked
 
 mkTestFile :: JSVal -> JSString -> IO JSVal
-mkTestFile content name = do
-  fileCtor <- DSL.jsg "File"
-  parts <- DSL.toJSVal [content]
-  file <- DSL.new fileCtor (parts, unwrapJSString name)
-  DSL.freeJSVal parts
-  DSL.freeJSVal fileCtor
-  pure file
+mkTestFile content name =
+  withJSG "File" $ \fileCtor ->
+    withToJSVal [content] $ \parts ->
+      jsNew fileCtor (parts, unwrapJSString name)
 
 setInputFiles :: HTMLInputElement -> [JSVal] -> IO ()
-setInputFiles input rawFiles = do
-  dtCtor <- DSL.jsg "DataTransfer"
-  dt <- DSL.new dtCtor ()
-  items <- FFI.getProperty dt "items"
-  forM_ rawFiles $ \file -> DSL.freeJSVal =<< FFI.callFunction items "add" [file]
-  fileList <- FFI.getProperty dt "files"
-  rawInput <- toJSVal input
-  DSL.setField rawInput "files" fileList
-  DSL.freeJSVal fileList
-  DSL.freeJSVal items
-  DSL.freeJSVal dt
-  DSL.freeJSVal dtCtor
+setInputFiles input rawFiles =
+  withJSG "DataTransfer" $ \dtCtor ->
+    withNew dtCtor () $ \dt ->
+      withGetProperty dt "items" $ \items -> do
+        forM_ rawFiles $ \file -> callFunction_ items "add" [file]
+        withGetProperty dt "files" $ \fileList -> do
+          rawInput <- toJSVal input
+          jsSetProperty rawInput "files" fileList
 
 clearStorage :: IO ()
 clearStorage = do

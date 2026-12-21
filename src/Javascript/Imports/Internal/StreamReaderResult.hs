@@ -6,21 +6,17 @@ module Javascript.Imports.Internal.StreamReaderResult
 where
 
 import GHC.Wasm
+import Javascript.Imports.Internal.DSL (withGetProperty)
 import Javascript.Imports.Internal.Object (Object (..), jsGetField)
-import Miso.DSL (ToJSVal (..))
-import Miso.DSL qualified as DSL
-import Miso.FFI qualified as FFI
+import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Prelude
 
 newtype StreamReaderResult = StreamReaderResult {streamReaderResultToObject :: Object}
   deriving (ToJSVal)
 
 jsStreamReaderResultDone :: StreamReaderResult -> IO Bool
-jsStreamReaderResultDone (StreamReaderResult (Object result)) = do
-  doneVal <- FFI.getProperty result "done"
-  done <- DSL.fromJSValUnchecked doneVal
-  DSL.freeJSVal doneVal
-  pure done
+jsStreamReaderResultDone (StreamReaderResult (Object result)) =
+  withGetProperty result "done" fromJSValUnchecked
 
 jsStreamReaderResultValue :: StreamReaderResult -> IO JSVal
 jsStreamReaderResultValue result =

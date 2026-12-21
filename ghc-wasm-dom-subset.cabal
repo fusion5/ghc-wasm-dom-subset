@@ -58,6 +58,7 @@ library
     Javascript.Imports.Internal
     Javascript.Imports.Internal.Crypto
     Javascript.Imports.Internal.Document
+    Javascript.Imports.Internal.DSL
     Javascript.Imports.Internal.Event
     Javascript.Imports.Internal.EventListener
     Javascript.Imports.Internal.File
@@ -131,9 +132,7 @@ test-suite ghc-wasm-dom-subset-test
     , bytestring
     , generic-arbitrary
     , ghc-wasm-dom-subset
-    , ghc-wasm-dom-subset:ghc-wasm-dom-subset-compat
     , hspec
-    , miso
     , QuickCheck
     , quickcheck-instances
     , streaming
@@ -147,4 +146,5 @@ test-suite ghc-wasm-dom-subset-test
       "-optl-Wl,--export=hs_init,--export=runTests"
 
   else
-    ghc-options: -fplugin=GHC.Wasm.FFI.Plugin
+    build-depends: ghc-wasm-dom-subset:ghc-wasm-dom-subset-compat
+    ghc-options:   -fplugin=GHC.Wasm.FFI.Plugin

@@ -14,11 +14,11 @@ where
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import GHC.Wasm
+import Javascript.Imports.Internal.DSL (callFunction_)
 import Javascript.Imports.Internal.EventListener
 import Javascript.Imports.Internal.HTMLCollection (HTMLCollection (..))
 import Javascript.Imports.Internal.Object
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
-import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Prelude
 
@@ -41,11 +41,11 @@ jsGetElementsByClassName (HTMLElement (Object element)) className =
 
 jsHTMLElementAddEventListener :: HTMLElement -> JSString -> EventListener -> IO ()
 jsHTMLElementAddEventListener (HTMLElement (Object element)) eventName listener =
-  DSL.freeJSVal =<< FFI.callFunction element "addEventListener" (unwrapJSString eventName, eventListenerCallback listener)
+  callFunction_ element "addEventListener" (unwrapJSString eventName, eventListenerCallback listener)
 
 jsHTMLElementRemoveEventListener :: HTMLElement -> JSString -> EventListener -> IO ()
 jsHTMLElementRemoveEventListener (HTMLElement (Object element)) eventName listener =
-  DSL.freeJSVal =<< FFI.callFunction element "removeEventListener" (unwrapJSString eventName, eventListenerCallback listener)
+  callFunction_ element "removeEventListener" (unwrapJSString eventName, eventListenerCallback listener)
 
 -- Returns a String or null
 jsGetHTMLElementAttribute :: HTMLElement -> JSString -> IO JSVal
@@ -54,11 +54,11 @@ jsGetHTMLElementAttribute (HTMLElement (Object element)) attributeName =
 
 jsSetHTMLElementAttribute :: HTMLElement -> JSString -> JSString -> IO ()
 jsSetHTMLElementAttribute (HTMLElement (Object element)) attributeName value =
-  DSL.freeJSVal =<< FFI.callFunction element "setAttribute" (unwrapJSString attributeName, unwrapJSString value)
+  callFunction_ element "setAttribute" (unwrapJSString attributeName, unwrapJSString value)
 
 jsRemoveHTMLElementAttribute :: HTMLElement -> JSString -> IO ()
 jsRemoveHTMLElementAttribute (HTMLElement (Object element)) attributeName =
-  DSL.freeJSVal =<< FFI.callFunction element "removeAttribute" [unwrapJSString attributeName]
+  callFunction_ element "removeAttribute" [unwrapJSString attributeName]
 
 jsGetHTMLElementInnerHTML :: HTMLElement -> IO Text
 jsGetHTMLElementInnerHTML element =

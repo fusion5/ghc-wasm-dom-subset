@@ -7,9 +7,9 @@ module Javascript.Imports.Internal.HTMLInputElement
   )
 where
 
-import Control.Exception (finally)
 import Data.Maybe (catMaybes)
 import GHC.Wasm
+import Javascript.Imports.Internal.DSL (jsSetProperty, withGetProperty)
 import Javascript.Imports.Internal.File (File)
 import Javascript.Imports.Internal.HTMLElement
 import Javascript.Imports.Internal.Object (Object (..))
@@ -38,38 +38,28 @@ checkIfHTMLInputElement element@(HTMLElement (Object javascriptValue)) =
     else Nothing
 
 jsGetChecked :: HTMLInputElement -> IO Bool
-jsGetChecked (HTMLInputElement (HTMLElement (Object input))) = do
-  checkedVal <- FFI.getProperty input "checked"
-  checked <- DSL.fromJSValUnchecked checkedVal
-  DSL.freeJSVal checkedVal
-  pure checked
+jsGetChecked (HTMLInputElement (HTMLElement (Object input))) =
+  withGetProperty input "checked" fromJSValUnchecked
 
 jsSetChecked :: HTMLInputElement -> Bool -> IO ()
 jsSetChecked (HTMLInputElement (HTMLElement (Object input))) =
-  DSL.setField input "checked"
+  jsSetProperty input "checked"
 
 jsGetFiles :: HTMLInputElement -> IO [File]
 jsGetFiles (HTMLInputElement (HTMLElement (Object input))) =
-  FFI.getProperty input "files" >>= extractFiles
+  withGetProperty input "files" extractFiles
 
 extractFiles :: JSVal -> IO [File]
 extractFiles fileListVal =
   isNilJSVal fileListVal >>= \case
-    True -> DSL.freeJSVal fileListVal >> pure []
-    False -> readFileList fileListVal `finally` DSL.freeJSVal fileListVal
+    True -> pure []
+    False -> readFileList fileListVal
 
 readFileList :: JSVal -> IO [File]
 readFileList fileListVal = do
-  size <- getFileListLength fileListVal
+  size <- withGetProperty fileListVal "length" fromJSValUnchecked
   rawFiles <- mapM (getFileListItem fileListVal) [0 .. size - 1]
   catMaybes <$> mapM fromJSVal rawFiles
-
-getFileListLength :: JSVal -> IO Int
-getFileListLength fileListVal = do
-  lengthVal <- FFI.getProperty fileListVal "length"
-  size <- DSL.fromJSValUnchecked lengthVal
-  DSL.freeJSVal lengthVal
-  pure size
 
 getFileListItem :: JSVal -> Int -> IO JSVal
 getFileListItem fileListVal index =

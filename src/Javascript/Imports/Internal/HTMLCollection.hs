@@ -5,9 +5,9 @@ module Javascript.Imports.Internal.HTMLCollection
 where
 
 import GHC.Wasm
+import Javascript.Imports.Internal.DSL (withGetProperty)
 import Javascript.Imports.Internal.Object (Object (..))
-import Miso.DSL (ToJSVal (..))
-import Miso.DSL qualified as DSL
+import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.FFI qualified as FFI
 import Prelude
 
@@ -15,11 +15,8 @@ newtype HTMLCollection = HTMLCollection {htmlCollectionToObject :: Object}
   deriving (ToJSVal)
 
 jsHTMLCollectionLength :: HTMLCollection -> IO Int
-jsHTMLCollectionLength (HTMLCollection (Object collection)) = do
-  lengthVal <- FFI.getProperty collection "length"
-  size <- DSL.fromJSValUnchecked lengthVal
-  DSL.freeJSVal lengthVal
-  pure size
+jsHTMLCollectionLength (HTMLCollection (Object collection)) =
+  withGetProperty collection "length" fromJSValUnchecked
 
 jsHTMLCollectionItem :: HTMLCollection -> Int -> IO JSVal
 jsHTMLCollectionItem (HTMLCollection (Object collection)) index =
