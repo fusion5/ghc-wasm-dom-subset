@@ -67,6 +67,8 @@ module Javascript.Imports
     jsCancelStream,
     jsStreamToStream,
     streamToJSStream,
+    withReadableStream,
+    withJSStream,
 
     -- * Web Storage
     Storage,

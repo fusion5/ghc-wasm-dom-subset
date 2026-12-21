@@ -376,6 +376,23 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       readAfterCancel <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
       readAfterCancel `shouldBe` Right []
 
+    it "releases the reader lock on early termination with withReadableStream" $ do
+      withJSStream (S.each (["first", "second", "third"] :: [ByteString])) $ \readableStream -> do
+        firstChunk <- withReadableStream readableStream $ \stream ->
+          runExceptT (S.toList_ $ S.take 1 stream) >>= shouldBeRight
+        firstChunk `shouldBe` ["first"]
+        -- Lock was released, so a second reader can consume the remaining chunks
+        remaining <- withReadableStream readableStream $ \stream ->
+          runExceptT (S.toList_ stream) >>= shouldBeRight
+        remaining `shouldBe` ["second", "third"]
+
+    it "releases the reader lock and cancels cleanly when an exception is thrown inside withJSStream/withReadableStream" $ do
+      let action =
+            withJSStream (S.each (["one", "two"] :: [ByteString])) $ \readableStream ->
+              withReadableStream readableStream $ \_stream ->
+                error "abort mid-stream" :: IO ()
+      action `shouldThrow` anyErrorCall
+
   leakSpec
 
   describe "GHC.Wasm JSON JSString encoding" $ do

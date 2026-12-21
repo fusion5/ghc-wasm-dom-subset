@@ -6,10 +6,12 @@ module Javascript.Imports.Internal.ReadableStream
     jsCancelStream,
     jsStreamToStream,
     streamToJSStream,
+    withReadableStream,
+    withJSStream,
   )
 where
 
-import Control.Exception (SomeException, catch, finally, try)
+import Control.Exception (SomeException, bracket, catch, finally, try)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, runExceptT, throwE)
@@ -59,6 +61,9 @@ foreign import javascript unsafe "$1.getReader()"
 foreign import javascript safe "await $1.cancel()"
   jsCancelStreamRaw :: ReadableStream -> IO ()
 
+foreign import javascript safe "if (!$1.locked) { await $1.cancel(); }"
+  jsCancelStreamIfUnlockedRaw :: ReadableStream -> IO ()
+
 -- GHC WASM `safe` JSFFI imports return a lazy Promise thunk; pattern-matching
 -- on `()` forces the thunk so the JS Promise is actually awaited before returning.
 jsCancelStream :: ReadableStream -> IO ()
@@ -81,27 +86,27 @@ foreign import javascript unsafe "$1.error($2)"
 foreign import javascript unsafe "new Error($1)"
   jsNewError :: JSString -> IO JSVal
 
+readNextChunk :: StreamReader -> IO (Either JSException (Maybe JSVal))
+readNextChunk reader = try @JSException $ do
+  result <- jsReaderRead reader
+  isDone <- jsStreamReaderResultDone result
+  if isDone
+    then pure Nothing
+    else Just <$> jsStreamReaderResultValue result
+
 -- | Converts a JavaScript 'ReadableStream' of @Uint8Array@ chunks into a Haskell
 -- 'Stream'.
 --
 -- The returned stream must be drained to completion (or until it errors) so
--- that 'jsReaderReleaseLock' is called; stopping consumption early (e.g. via
--- @S.take@) or aborting with an async exception will leave the underlying
--- 'ReadableStream' locked.
+-- that 'jsReaderReleaseLock' is called; for early termination (e.g. @S.take@)
+-- or exception safety, prefer 'withReadableStream'.
 jsStreamToStream :: ReadableStream -> Stream (Of ByteString) (ExceptT StreamError IO) ()
 jsStreamToStream readableStream =
   liftIO (try @JSException $ jsReadableStreamReader readableStream)
     >>= either failWithJSException readStreamChunks
   where
     readStreamChunks reader =
-      liftIO (readNextValue reader) >>= handleReadResult reader
-
-    readNextValue reader = try @JSException $ do
-      result <- jsReaderRead reader
-      isDone <- jsStreamReaderResultDone result
-      if isDone
-        then pure Nothing
-        else Just <$> jsStreamReaderResultValue result
+      liftIO (readNextChunk reader) >>= handleReadResult reader
 
     handleReadResult reader (Left exception) = do
       liftIO $ jsReaderReleaseLock reader
@@ -120,6 +125,41 @@ jsStreamToStream readableStream =
 
     failWithJSException exception =
       lift $ throwE $ StreamError $ T.pack $ show exception
+
+-- | Acquires a reader lock on a 'ReadableStream', passes its chunks as a
+-- Haskell 'Stream' to the callback, and always releases the reader lock when
+-- the callback exits (including on early termination such as @S.take@ or
+-- exceptions).
+withReadableStream ::
+  ReadableStream ->
+  (Stream (Of ByteString) (ExceptT StreamError IO) () -> IO a) ->
+  IO a
+withReadableStream readableStream action =
+  bracket acquireReader releaseReader (action . buildStream)
+  where
+    acquireReader = try @JSException $ jsReadableStreamReader readableStream
+
+    releaseReader (Left _exception) = pure ()
+    releaseReader (Right reader) = jsReaderReleaseLock reader
+
+    buildStream (Left exception) =
+      lift $ throwE $ StreamError $ T.pack $ show exception
+    buildStream (Right reader) = readStreamChunks reader
+
+    readStreamChunks reader =
+      liftIO (readNextChunk reader) >>= handleReadResult reader
+
+    handleReadResult _reader (Left exception) =
+      lift $ throwE $ StreamError $ T.pack $ show exception
+    handleReadResult _reader (Right Nothing) = pure ()
+    handleReadResult reader (Right (Just rawValue)) =
+      liftIO (fromJSVal @ByteString rawValue) >>= handleChunk reader
+
+    handleChunk _reader Nothing =
+      lift $ throwE $ StreamError "ReadableStream yielded a non-Uint8Array chunk"
+    handleChunk reader (Just chunk) = do
+      yield chunk
+      readStreamChunks reader
 
 streamToJSStream :: Stream (Of ByteString) (ExceptT StreamError IO) () -> IO ReadableStream
 streamToJSStream initialStream = do
@@ -166,3 +206,24 @@ streamToJSStream initialStream = do
 
     mkJSErrorValue :: StreamError -> IO JSVal
     mkJSErrorValue (StreamError message) = jsNewError (textToJSString message)
+
+-- | Creates a JavaScript 'ReadableStream' from a Haskell 'Stream' and ensures
+-- it is cancelled (if not locked) when the callback exits or throws, freeing
+-- the underlying JSFFI callbacks.
+withJSStream ::
+  Stream (Of ByteString) (ExceptT StreamError IO) () ->
+  (ReadableStream -> IO a) ->
+  IO a
+withJSStream stream =
+  bracket (streamToJSStream stream) cancelStreamQuietly
+  where
+    cancelStreamQuietly readableStream =
+      forceCancel readableStream `catch` ignoreJSException
+
+    -- Force the lazy Promise thunk inside `catch` so JS rejections are caught.
+    forceCancel readableStream = do
+      () <- jsCancelStreamIfUnlockedRaw readableStream
+      pure ()
+
+    ignoreJSException :: JSException -> IO ()
+    ignoreJSException _exception = pure ()

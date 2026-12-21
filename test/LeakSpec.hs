@@ -46,14 +46,17 @@ leakSpec = describe "Web Streams memory leaks" $ do
     weakCompleted <- runStreamWithSentinel CompleteStream
     weakErrored <- runStreamWithSentinel ErrorStream
     weakCancelled <- runStreamWithSentinel CancelStream
+    weakBracketed <- runBracketedEarlyExitSentinel
     performMajorGC
     performMajorGC
     completedRef <- deRefWeak weakCompleted
     erroredRef <- deRefWeak weakErrored
     cancelledRef <- deRefWeak weakCancelled
+    bracketedRef <- deRefWeak weakBracketed
     isNothing completedRef `shouldBe` True
     isNothing erroredRef `shouldBe` True
     isNothing cancelledRef `shouldBe` True
+    isNothing bracketedRef `shouldBe` True
 
   it "keeps WASM linear memory bounded across repeated large streams" $ do
     streamLargeChunk largeChunkSize 0
@@ -127,3 +130,12 @@ streamLargeChunk chunkSize byteValue = do
   readableStream <- streamToJSStream (S.yield (BS.replicate chunkSize byteValue))
   result <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
   fmap (sum . map BS.length) result `shouldBe` Right chunkSize
+
+runBracketedEarlyExitSentinel :: IO (Weak (IORef ()))
+runBracketedEarlyExitSentinel = do
+  sentinel <- newIORef ()
+  weakSentinel <- mkWeakIORef sentinel (pure ())
+  withJSStream (buildSentinelStream CancelStream sentinel) $ \readableStream ->
+    withReadableStream readableStream $ \stream ->
+      void $ runExceptT $ S.toList_ $ S.take 1 stream
+  pure weakSentinel
