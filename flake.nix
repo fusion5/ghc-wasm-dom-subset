@@ -98,22 +98,6 @@
           check-default = self.packages.${system}.default; # runs test suite by default
           check-wasm = self.packages.${system}.wasm;
         };
-        # not needed anymore since the default now allows us to run wasm stuff.
-        # devShells.wasm = wasm.ghc.shellFor {
-        #   packages = ps: [wasm.domSubset];
-        #   nativeBuildInputs = [
-        #     pkgsSystem.cabal-install
-        #     pkgsSystem.nodejs
-        #     pkgsSystem.wasmtime
-        #     wasm.pkgs.cabal-install
-        #     wasm.pkgs.pkg-config
-        #     wasm.postLink
-        #     wasm.test
-        #     wasm.sdk
-        #     wasm.cabal
-        #   ];
-        #   buildInputs = [wasm.domSubset];
-        # };
         devShells.default = native.ghc.shellFor {
           packages = ps: [native.domSubset];
           nativeBuildInputs = with native.ghc; [
