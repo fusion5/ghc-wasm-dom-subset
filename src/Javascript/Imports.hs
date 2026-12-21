@@ -48,6 +48,7 @@ module Javascript.Imports
     checkIfHTMLInputElement,
     jsGetChecked,
     jsSetChecked,
+    jsGetFiles,
 
     -- * Events
     Event,

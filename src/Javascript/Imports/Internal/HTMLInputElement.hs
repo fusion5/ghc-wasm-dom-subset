@@ -3,10 +3,14 @@ module Javascript.Imports.Internal.HTMLInputElement
     checkIfHTMLInputElement,
     jsGetChecked,
     jsSetChecked,
+    jsGetFiles,
   )
 where
 
+import Control.Exception (finally)
+import Data.Maybe (catMaybes)
 import GHC.Wasm
+import Javascript.Imports.Internal.File (File)
 import Javascript.Imports.Internal.HTMLElement
 import Javascript.Imports.Internal.Object (Object (..))
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
@@ -43,3 +47,33 @@ jsGetChecked (HTMLInputElement (HTMLElement (Object input))) = do
 jsSetChecked :: HTMLInputElement -> Bool -> IO ()
 jsSetChecked (HTMLInputElement (HTMLElement (Object input))) =
   DSL.setField input "checked"
+
+jsGetFiles :: HTMLInputElement -> IO [File]
+jsGetFiles (HTMLInputElement (HTMLElement (Object input))) =
+  FFI.getProperty input "files" >>= extractFiles
+
+extractFiles :: JSVal -> IO [File]
+extractFiles fileListVal =
+  isNilJSVal fileListVal >>= \case
+    True -> DSL.freeJSVal fileListVal >> pure []
+    False -> readFileList fileListVal `finally` DSL.freeJSVal fileListVal
+
+readFileList :: JSVal -> IO [File]
+readFileList fileListVal = do
+  size <- getFileListLength fileListVal
+  rawFiles <- mapM (getFileListItem fileListVal) [0 .. size - 1]
+  catMaybes <$> mapM fromJSVal rawFiles
+
+getFileListLength :: JSVal -> IO Int
+getFileListLength fileListVal = do
+  lengthVal <- FFI.getProperty fileListVal "length"
+  size <- DSL.fromJSValUnchecked lengthVal
+  DSL.freeJSVal lengthVal
+  pure size
+
+getFileListItem :: JSVal -> Int -> IO JSVal
+getFileListItem fileListVal index =
+  FFI.callFunction fileListVal "item" [index]
+
+isNilJSVal :: JSVal -> IO Bool
+isNilJSVal value = (||) <$> DSL.isNull value <*> DSL.isUndefined value

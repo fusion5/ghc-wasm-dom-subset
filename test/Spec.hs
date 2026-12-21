@@ -4,7 +4,7 @@ module Spec
 where
 
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
-import Control.Monad (forM_, void)
+import Control.Monad (forM, forM_, void)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (runExceptT, throwE)
 import Data.Aeson qualified as Aeson
@@ -64,6 +64,20 @@ mkTestFile content name = do
   DSL.freeJSVal parts
   DSL.freeJSVal fileCtor
   pure file
+
+setInputFiles :: HTMLInputElement -> [JSVal] -> IO ()
+setInputFiles input rawFiles = do
+  dtCtor <- DSL.jsg "DataTransfer"
+  dt <- DSL.new dtCtor ()
+  items <- FFI.getProperty dt "items"
+  forM_ rawFiles $ \file -> DSL.freeJSVal =<< FFI.callFunction items "add" [file]
+  fileList <- FFI.getProperty dt "files"
+  rawInput <- toJSVal input
+  DSL.setField rawInput "files" fileList
+  DSL.freeJSVal fileList
+  DSL.freeJSVal items
+  DSL.freeJSVal dt
+  DSL.freeJSVal dtCtor
 
 clearStorage :: IO ()
 clearStorage = do
@@ -153,6 +167,31 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       jsGetChecked uncheckedBox `shouldReturn` False
       jsSetChecked uncheckedBox True
       jsGetChecked uncheckedBox `shouldReturn` True
+
+    it "reads files from a file input and returns [] for empty or non-file inputs" $ do
+      setBodyHTML "<input id='file-input' type='file' multiple /><input id='text-input' type='text' />"
+      document <- jsDocument
+      fileEl <- jsGetElementById document "file-input" >>= shouldBeJust
+      fileInput <- shouldBeJust $ checkIfHTMLInputElement fileEl
+      textEl <- jsGetElementById document "text-input" >>= shouldBeJust
+      textInput <- shouldBeJust $ checkIfHTMLInputElement textEl
+
+      (length <$> jsGetFiles fileInput) `shouldReturn` 0
+      (length <$> jsGetFiles textInput) `shouldReturn` 0
+
+      raw1 <- toJSVal ("first-file" :: ByteString)
+      raw2 <- toJSVal ("second-file" :: ByteString)
+      f1 <- mkTestFile raw1 "a.txt"
+      f2 <- mkTestFile raw2 "b.txt"
+      setInputFiles fileInput [f1, f2]
+
+      files <- jsGetFiles fileInput
+      length files `shouldBe` 2
+      contents <- forM files $ \file -> do
+        stream <- jsFileStream file
+        chunks <- withReadableStream stream (runExceptT . S.toList_) >>= shouldBeRight
+        pure $ BS.concat chunks
+      contents `shouldBe` ["first-file", "second-file"]
 
     it "encodes and decodes base64 attributes and returns Nothing for invalid or missing values" $ do
       -- "hello" in base64 is "aGVsbG8="
