@@ -41,5 +41,5 @@ jsGetChecked (HTMLInputElement (HTMLElement (Object input))) = do
   pure checked
 
 jsSetChecked :: HTMLInputElement -> Bool -> IO ()
-jsSetChecked (HTMLInputElement (HTMLElement (Object input))) checked =
-  DSL.setField input "checked" checked
+jsSetChecked (HTMLInputElement (HTMLElement (Object input))) =
+  DSL.setField input "checked"
