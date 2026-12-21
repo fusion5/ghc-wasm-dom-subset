@@ -25,6 +25,58 @@ const routes = {
 
 const server = http.createServer(async (req, res) => {
   const reqPath = (req.url || "/").split("?")[0];
+
+  if (reqPath === "/api/text") {
+    res.writeHead(200, {
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Test-Header": "hello-header",
+    });
+    res.end("hello from server");
+    return;
+  }
+
+  if (reqPath === "/api/echo") {
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(chunk);
+    }
+    const body = Buffer.concat(chunks);
+    res.writeHead(200, {
+      "Content-Type": "application/octet-stream",
+      "X-Echo-Method": req.method || "",
+      "X-Echo-Header": String(req.headers["x-custom"] || ""),
+    });
+    res.end(body);
+    return;
+  }
+
+  if (reqPath === "/api/json") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(
+      JSON.stringify({
+        tpInt: 42,
+        tpBool: true,
+        tpText: "fetched",
+        tpList: [1, null, 3],
+      })
+    );
+    return;
+  }
+
+  if (reqPath === "/api/status/404") {
+    res.writeHead(404, "Not Found", { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("missing resource body");
+    return;
+  }
+
+  if (reqPath === "/api/stream") {
+    res.writeHead(200, { "Content-Type": "application/octet-stream" });
+    res.write("part-1-");
+    res.write("part-2-");
+    res.end("part-3");
+    return;
+  }
+
   const entry = routes[reqPath];
   if (!entry) {
     res.writeHead(404);

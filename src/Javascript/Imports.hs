@@ -70,6 +70,24 @@ module Javascript.Imports
     withReadableStream,
     withJSStream,
 
+    -- * Fetch & Response
+    FetchError (..),
+    FetchBody (..),
+    FetchOptions (..),
+    defaultFetchOptions,
+    Response,
+    responseToObject,
+    jsFetch,
+    jsResponseStatus,
+    jsResponseOk,
+    jsResponseStatusText,
+    jsResponseUrl,
+    jsResponseGetHeader,
+    jsResponseBody,
+    jsResponseText,
+    jsResponseBytes,
+    jsResponseAeson,
+
     -- * Web Storage
     Storage,
     storageToObject,

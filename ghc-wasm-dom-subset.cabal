@@ -70,6 +70,7 @@ library
     Javascript.Imports.Internal.Object
     Javascript.Imports.Internal.Primitives
     Javascript.Imports.Internal.ReadableStream
+    Javascript.Imports.Internal.Response
     Javascript.Imports.Internal.Storage
     Javascript.Imports.Internal.StreamReader
     Javascript.Imports.Internal.StreamReaderResult

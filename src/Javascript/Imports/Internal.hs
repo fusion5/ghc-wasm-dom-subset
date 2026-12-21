@@ -23,6 +23,7 @@ import Javascript.Imports.Internal.JSON as Exports
 import Javascript.Imports.Internal.Object as Exports
 import Javascript.Imports.Internal.Primitives as Exports
 import Javascript.Imports.Internal.ReadableStream as Exports
+import Javascript.Imports.Internal.Response as Exports
 import Javascript.Imports.Internal.Storage as Exports
 import Javascript.Imports.Internal.StreamReader as Exports
 import Javascript.Imports.Internal.StreamReaderResult as Exports

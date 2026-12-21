@@ -4,7 +4,7 @@ module Spec
 where
 
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
-import Control.Monad (forM_)
+import Control.Monad (forM_, void)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (runExceptT, throwE)
 import Data.Aeson qualified as Aeson
@@ -417,6 +417,65 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
               withReadableStream readableStream $ \_stream ->
                 error "abort mid-stream" :: IO ()
       action `shouldThrow` anyErrorCall
+
+  describe "Fetch and Response" $ do
+    it "fetches text and exposes status, ok, statusText, url, and headers" $ do
+      response <- jsFetch "/api/text" defaultFetchOptions >>= shouldBeRight
+      jsResponseStatus response `shouldReturn` 200
+      jsResponseOk response `shouldReturn` True
+      jsResponseStatusText response `shouldReturn` "OK"
+      url <- jsResponseUrl response
+      url `shouldSatisfy` T.isSuffixOf "/api/text"
+      jsResponseGetHeader response "X-Test-Header" `shouldReturn` Just "hello-header"
+      jsResponseGetHeader response "X-Missing-Header" `shouldReturn` Nothing
+      jsResponseText response `shouldReturn` "hello from server"
+
+    it "POSTs text and binary bodies with custom headers" $ do
+      let textOpts =
+            defaultFetchOptions
+              { fetchMethod = "POST",
+                fetchHeaders = [("X-Custom", "from-haskell")],
+                fetchBody = Just (BodyText "echo-text")
+              }
+      textResp <- jsFetch "/api/echo" textOpts >>= shouldBeRight
+      jsResponseGetHeader textResp "X-Echo-Method" `shouldReturn` Just "POST"
+      jsResponseGetHeader textResp "X-Echo-Header" `shouldReturn` Just "from-haskell"
+      jsResponseText textResp `shouldReturn` "echo-text"
+
+      let payloadBytes = BS.pack [0, 1, 2, 254, 255]
+          bytesOpts =
+            defaultFetchOptions
+              { fetchMethod = "POST",
+                fetchBody = Just (BodyBytes payloadBytes)
+              }
+      bytesResp <- jsFetch "/api/echo" bytesOpts >>= shouldBeRight
+      jsResponseBytes bytesResp `shouldReturn` payloadBytes
+
+    it "decodes JSON responses via jsResponseAeson" $ do
+      response <- jsFetch "/api/json" defaultFetchOptions >>= shouldBeRight
+      decoded <- jsResponseAeson @TestPayload response >>= shouldBeRight
+      decoded `shouldBe` TestPayload 42 True "fetched" [Just 1, Nothing, Just 3]
+
+    it "preserves non-2xx status and error body instead of throwing" $ do
+      response <- jsFetch "/api/status/404" defaultFetchOptions >>= shouldBeRight
+      jsResponseStatus response `shouldReturn` 404
+      jsResponseOk response `shouldReturn` False
+      jsResponseText response `shouldReturn` "missing resource body"
+
+    it "streams response body via jsResponseBody and withReadableStream" $ do
+      response <- jsFetch "/api/stream" defaultFetchOptions >>= shouldBeRight
+      bodyStream <- jsResponseBody response >>= shouldBeJust
+      chunks <- withReadableStream bodyStream (runExceptT . S.toList_) >>= shouldBeRight
+      BS.concat chunks `shouldBe` "part-1-part-2-part-3"
+
+    it "returns Left FetchError on network failure" $ do
+      result <- jsFetch "http://127.0.0.1:1/unreachable" defaultFetchOptions
+      void $ shouldBeLeft (void result)
+
+    it "round-trips Response wrapper and rejects wrong types" $ do
+      response <- jsFetch "/api/text" defaultFetchOptions >>= shouldBeRight
+      wrongValue <- toJSVal (42 :: Int)
+      shouldRoundTripWrapper response wrongValue
 
   leakSpec
 

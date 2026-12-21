@@ -76,8 +76,28 @@ leakSpec = describe "Web Streams memory leaks" $ do
       performMajorGC
     afterMemory <- getWasmMemoryBytes
     (afterMemory - beforeMemory) `shouldSatisfy` (< 16 * 1024 * 1024)
+
+  it "does not leak JSVal handles across repeated jsFetch calls" $ do
+    runFetchCycle
+    performMajorGC
+    performMajorGC
+    beforeHandles <- getLiveJSVals
+    replicateM_ 50 runFetchCycle
+    performMajorGC
+    performMajorGC
+    afterHandles <- getLiveJSVals
+    (afterHandles - beforeHandles) `shouldSatisfy` (<= 20)
   where
     largeChunkSize = 256 * 1024
+
+    runFetchCycle = do
+      res <- jsFetch "/api/text" defaultFetchOptions
+      case res of
+        Left _ -> pure ()
+        Right response -> do
+          _ <- jsResponseStatus response
+          _ <- jsResponseBytes response
+          pure ()
 
 data StreamLifecycle
   = CompleteStream
