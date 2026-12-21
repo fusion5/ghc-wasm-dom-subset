@@ -6,4 +6,4 @@ gen-hie:
   gen-hie --cabal > hie.yaml    
 
 test:
-  direnv exec . wasm-test ghc-wasm-dom-subset-test
+  direnv exec . wasm-test ghc-wasm-dom-subset-test && cabal test ghc-wasm-dom-subset-test

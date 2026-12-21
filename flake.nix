@@ -36,7 +36,7 @@
             rev = "cdea578e3566b0eaba7da269488bffd69b5046a2";
             hash = "sha256-tjDdipoXgigjZbbJMoc+p6o0rjS9wdaBqlWqUDdPDKI=";
           };
-          ghc = pkgs.haskell.packages.ghc914.extend (hfinal: _hprev: {
+          ghc = pkgs.haskell.packages.ghc912.extend (hfinal: _hprev: {
             ram = hfinal.callCabal2nix "ram" ram-src {};
           });
           domSubset = ghc.callCabal2nix "ghc-wasm-dom-subset" (pkgsSystem.lib.cleanSource ./.) {};
@@ -81,7 +81,7 @@
         ####### NON WASM
         native = rec {
           domSubset = ghc.callCabal2nix "ghc-wasm-dom-subset" (pkgsSystem.lib.cleanSource ./.) {};
-          ghc = pkgsSystem.haskell.packages.ghc914;
+          ghc = pkgsSystem.haskell.packages.ghc912;
         };
         wasmGhcWithPackages =
           builtins.head (wasm.ghc.shellFor {
