@@ -12,7 +12,7 @@ The library wraps the miso combinators into refinement types representing a subs
 from Javascript. While it doesn't cover the full Javascript 
 [IDL](https://developer.mozilla.org/en-US/docs/Glossary/IDL) like 
 [jsaddle-dom](https://hackage.haskell.org/package/miso) in order to keep compilation time fast, 
-in my opinion sits in a reasonable sweet spot between type safety and fast compilation and 
+in my opinion it sits in a reasonable sweet spot between type safety and fast compilation and 
 runtime speed.
 
 To get started, check the tests in `test/Spec.hs` which shows typical usage of the library.
