@@ -13,6 +13,7 @@ module Javascript.Imports
     jsEmptyObject,
     getObjectField,
     setObjectField,
+    checkIfObject,
 
     -- * Binary data
     JSUint8Array,
@@ -25,6 +26,7 @@ module Javascript.Imports
     documentToObject,
     jsDocument,
     jsGetElementById,
+    jsDocumentGetElementsByClass,
     HTMLElement,
     htmlElementToObject,
     jsGetElementsByClass,

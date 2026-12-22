@@ -87,9 +87,13 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       isJust found `shouldBe` True
       isNothing missing `shouldBe` True
 
-    it "finds HTMLElements by class name and skips non-HTML elements" $ do
-      setBodyHTML "<div id='root'><span class='item'>1</span><svg class='item'></svg><span class='item'>2</span><p class='other'>3</p></div>"
+    it "finds HTMLElements by class name on both Document and HTMLElement and skips non-HTML elements" $ do
+      setBodyHTML "<span class='item'>0</span><div id='root'><span class='item'>1</span><svg class='item'></svg><span class='item'>2</span><p class='other'>3</p></div>"
       document <- jsDocument
+      docItems <- jsDocumentGetElementsByClass document "item"
+      length docItems `shouldBe` 3
+      missingDocItems <- jsDocumentGetElementsByClass document "non-existent"
+      length missingDocItems `shouldBe` 0
       root <- jsGetElementById document "root" >>= shouldBeJust
       items <- jsGetElementsByClass root "item"
       length items `shouldBe` 2
