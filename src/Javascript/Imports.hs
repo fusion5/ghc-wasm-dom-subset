@@ -67,8 +67,7 @@ module Javascript.Imports
     freeEventListener,
 
     -- * Files & Web Streams
-    File,
-    fileToObject,
+    File(..),
     jsFileName,
     jsFileType,
     jsFileLastModified,
