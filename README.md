@@ -15,4 +15,7 @@ in my opinion, it reasonably balances type safety, compilation speed and runtime
 
 To get started, check the tests in `test/Spec.hs`, which show typical usage of the library.
 
+Additionally, the library exposes a GHC plugin, `GHC.Wasm.FFI.Plugin`, copied from another codebase
+that allows native builds of code having `foreign import javascript` declarations.
+
 LLM disclaimer: basic code started manually, reviewed and added features with Google `antigravity`

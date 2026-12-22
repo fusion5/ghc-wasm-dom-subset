@@ -38,10 +38,9 @@ common shared-properties
   ghc-options:
     -Werror -Wall -Wcompat -Widentities -Wincomplete-record-updates
     -Wincomplete-uni-patterns -Wmissing-export-lists
-    -Wmissing-home-modules -Wpartial-fields
-    -Wredundant-constraints -Wunused-packages
-    -Wno-pattern-namespace-specifier -Wno-unrecognised-warning-flags
-    -Wwarn=deprecations
+    -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints
+    -Wunused-packages -Wno-pattern-namespace-specifier
+    -Wno-unrecognised-warning-flags -Wwarn=deprecations
 
   other-modules:
     PackageInfo_ghc_wasm_dom_subset
@@ -52,8 +51,12 @@ common shared-properties
     Paths_ghc_wasm_dom_subset
 
 library
-  import:          shared-properties
-  exposed-modules: Javascript.Imports
+  import:             shared-properties
+  exposed-modules:    Javascript.Imports
+  reexported-modules:
+    GHC.Wasm,
+    GHC.Wasm.FFI.Plugin
+
   other-modules:
     Javascript.Imports.Internal
     Javascript.Imports.Internal.Crypto
@@ -147,5 +150,4 @@ test-suite ghc-wasm-dom-subset-test
       "-optl-Wl,--export=hs_init,--export=runTests"
 
   else
-    build-depends: ghc-wasm-dom-subset:ghc-wasm-dom-subset-compat
-    ghc-options:   -fplugin=GHC.Wasm.FFI.Plugin
+    ghc-options: -fplugin=GHC.Wasm.FFI.Plugin
