@@ -8,6 +8,9 @@ import Control.Monad (forM, forM_, void)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (runExceptT, throwE)
 import Data.Aeson qualified as Aeson
+import Data.ByteArray (ByteArray, ByteArrayAccess, ScrubbedBytes)
+import Data.ByteArray qualified as BA
+import Data.ByteArray.Encoding qualified as BAE
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Int (Int64)
@@ -287,6 +290,64 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       T.length secondUuid `shouldBe` 36
       firstUuid `shouldNotBe` secondUuid
 
+    it "derives PBKDF2-SHA256 keys and bits and computes SHA-256 digests via SubtleCrypto" $ do
+      let pbkdf2Hash ::
+            (ByteArrayAccess d, ByteArrayAccess s, ByteArray out) =>
+            Int ->
+            Int ->
+            d ->
+            s ->
+            IO out
+          pbkdf2Hash numIterations numBytes inputData salt
+            | numBytes <= 0 = pure BA.empty
+            | numIterations <= 0 = pure (BA.zero numBytes)
+            | otherwise = do
+                crypto <- jsCrypto
+                subtle <- jsCryptoSubtle crypto
+                keyMaterial <- jsSubtleImportKeyRaw subtle inputData ImportPBKDF2 False [KeyDeriveKey]
+                key <-
+                  jsSubtleDeriveKey
+                    subtle
+                    (DerivePBKDF2 (PBKDF2Params SHA256 salt numIterations))
+                    keyMaterial
+                    (DerivedHMAC SHA256 (Just (numBytes * 8)))
+                    True
+                    [KeySign]
+                jsSubtleExportKeyRaw subtle key
+
+          toHex :: (ByteArrayAccess b) => b -> ByteString
+          toHex = BAE.convertToBase BAE.Base16
+
+          expectedRfc6070Hex =
+            "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a" :: ByteString
+
+      derived :: ByteString <- pbkdf2Hash 4096 32 ("password" :: ByteString) ("salt" :: ByteString)
+      toHex derived `shouldBe` expectedRfc6070Hex
+
+      let scrubbedPassword = BA.convert ("password" :: ByteString) :: ScrubbedBytes
+          scrubbedSalt = BA.convert ("salt" :: ByteString) :: ScrubbedBytes
+      derivedScrubbed :: ScrubbedBytes <- pbkdf2Hash 4096 32 scrubbedPassword scrubbedSalt
+      toHex derivedScrubbed `shouldBe` expectedRfc6070Hex
+
+      (pbkdf2Hash 4096 0 ("password" :: ByteString) ("salt" :: ByteString) :: IO ByteString)
+        `shouldReturn` ""
+      (pbkdf2Hash 0 16 ("password" :: ByteString) ("salt" :: ByteString) :: IO ByteString)
+        `shouldReturn` BS.replicate 16 0
+
+      crypto <- jsCrypto
+      subtle <- jsCryptoSubtle crypto
+      bitsKey <- jsSubtleImportKeyRaw subtle ("password" :: ByteString) ImportPBKDF2 False [KeyDeriveBits]
+      derivedBits :: ByteString <-
+        jsSubtleDeriveBits
+          subtle
+          (DerivePBKDF2 (PBKDF2Params SHA256 ("salt" :: ByteString) 4096))
+          bitsKey
+          (32 * 8)
+      toHex derivedBits `shouldBe` expectedRfc6070Hex
+
+      digest :: ByteString <- jsSubtleDigest subtle SHA256 ("abc" :: ByteString)
+      toHex digest `shouldBe` "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
     it "round-trips JS arrays" $ do
       let values = ["a", "b", "c"] :: [Text]
       javascriptArray <- toJSVal values
@@ -355,16 +416,20 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       (isNothing <$> fromJSVal @HTMLFormElement rawDiv) `shouldReturn` True
       (isNothing <$> fromJSVal @HTMLInputElement rawDiv) `shouldReturn` True
 
-    it "round-trips Storage, Crypto, JSUint8Array, and ReadableStream wrappers" $ do
+    it "round-trips Storage, Crypto, SubtleCrypto, CryptoKey, JSUint8Array, and ReadableStream wrappers" $ do
       wrongValue <- toJSVal (42 :: Int)
       localStorage <- jsLocalStorage
       sessionStorage <- jsSessionStorage
       crypto <- jsCrypto
+      subtle <- jsCryptoSubtle crypto
+      cryptoKey <- jsSubtleImportKeyRaw subtle ("key" :: ByteString) ImportPBKDF2 False [KeyDeriveBits]
       uint8Array <- byteStringToJSUint8Array "abc"
       readableStream <- streamToJSStream (S.yield ("x" :: ByteString))
       shouldRoundTripWrapper localStorage wrongValue
       shouldRoundTripWrapper sessionStorage wrongValue
       shouldRoundTripWrapper crypto wrongValue
+      shouldRoundTripWrapper subtle wrongValue
+      shouldRoundTripWrapper cryptoKey wrongValue
       shouldRoundTripWrapper uint8Array wrongValue
       shouldRoundTripWrapper readableStream wrongValue
       jsCancelStream readableStream

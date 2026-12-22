@@ -2,16 +2,17 @@
 
 module Javascript.Imports.Internal.Uint8Array
   ( JSUint8Array (..),
+    byteArrayToJSUint8Array,
+    jsUint8ArrayToByteArray,
     byteStringToJSUint8Array,
     jsUint8ArrayToByteString,
   )
 where
 
+import Data.ByteArray qualified as BA
 import Data.ByteString (ByteString)
-import Data.ByteString.Internal qualified as BSI
-import Data.ByteString.Unsafe qualified as BSU
 import Data.Word (Word8)
-import Foreign.Ptr (Ptr, castPtr)
+import Foreign.Ptr (Ptr)
 import GHC.Wasm
 import Javascript.Imports.Internal.DSL (withGetProperty)
 import Javascript.Imports.Internal.Object (Object (..))
@@ -39,7 +40,7 @@ foreign import javascript unsafe "new Uint8Array(__exports.memory.buffer).set($1
 
 -- The slice is crucial, without it the array becomes invalid when ghc reorganises
 -- its memory, as it does not get a stable pointer but just a normal pointer
-foreign import javascript unsafe "new Uint8Array(__exports.memory.buffer, $1, $2).slice()"
+foreign import javascript unsafe "$2 === 0 ? new Uint8Array(0) : new Uint8Array(__exports.memory.buffer, $1, $2).slice()"
   jsCopyRTSToUint8Array :: Ptr Word8 -> Int -> IO JSUint8Array
 
 foreign import javascript unsafe "$1 instanceof Uint8Array"
@@ -51,12 +52,18 @@ checkIfUint8Array javascriptValue =
     then Just $ JSUint8Array $ Object javascriptValue
     else Nothing
 
-jsUint8ArrayToByteString :: JSUint8Array -> IO ByteString
-jsUint8ArrayToByteString javascriptUint8Array = do
+jsUint8ArrayToByteArray :: (BA.ByteArray a) => JSUint8Array -> IO a
+jsUint8ArrayToByteArray javascriptUint8Array = do
   size <- jsUint8ArrayLength javascriptUint8Array
-  BSI.create size $ jsCopyUint8ArrayToRTS javascriptUint8Array
+  BA.create size $ jsCopyUint8ArrayToRTS javascriptUint8Array
+
+byteArrayToJSUint8Array :: (BA.ByteArrayAccess a) => a -> IO JSUint8Array
+byteArrayToJSUint8Array bytes =
+  BA.withByteArray bytes $ \bufferPointer ->
+    jsCopyRTSToUint8Array bufferPointer (BA.length bytes)
+
+jsUint8ArrayToByteString :: JSUint8Array -> IO ByteString
+jsUint8ArrayToByteString = jsUint8ArrayToByteArray
 
 byteStringToJSUint8Array :: ByteString -> IO JSUint8Array
-byteStringToJSUint8Array bytes =
-  BSU.unsafeUseAsCStringLen bytes $ \(bufferPointer, size) ->
-    jsCopyRTSToUint8Array (castPtr bufferPointer) size
+byteStringToJSUint8Array = byteArrayToJSUint8Array

@@ -135,6 +135,7 @@ test-suite ghc-wasm-dom-subset-test
     , hspec
     , QuickCheck
     , quickcheck-instances
+    , ram
     , streaming
     , text
     , transformers

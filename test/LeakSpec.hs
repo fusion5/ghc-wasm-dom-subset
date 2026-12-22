@@ -26,21 +26,25 @@ getLiveJSVals = withCallGlobal "__liveJSVals" () fromJSValUnchecked
 getWasmMemoryBytes :: IO Int
 getWasmMemoryBytes = withCallGlobal "__wasmMemoryBytes" () fromJSValUnchecked
 
+shouldNotLeakJSVals :: Int -> IO () -> Expectation
+shouldNotLeakJSVals iterations action = do
+  action
+  performMajorGC
+  performMajorGC
+  beforeHandles <- getLiveJSVals
+  replicateM_ iterations action
+  performMajorGC
+  performMajorGC
+  afterHandles <- getLiveJSVals
+  -- Allow a small tolerance (<= 20) for transient handles whose JS finalizers
+  -- have not yet run; a real per-stream leak over 200 cycles would retain
+  -- hundreds of handles.
+  (afterHandles - beforeHandles) `shouldSatisfy` (<= 20)
+
 leakSpec :: Spec
 leakSpec = describe "Web Streams memory leaks" $ do
-  it "does not leak JSVal handles across repeated stream completions, errors, and cancellations" $ do
-    runStreamLifecycleCycle
-    performMajorGC
-    performMajorGC
-    beforeHandles <- getLiveJSVals
-    replicateM_ 200 runStreamLifecycleCycle
-    performMajorGC
-    performMajorGC
-    afterHandles <- getLiveJSVals
-    -- Allow a small tolerance (<= 20) for transient handles whose JS finalizers
-    -- have not yet run; a real per-stream leak over 200 cycles would retain
-    -- hundreds of handles.
-    (afterHandles - beforeHandles) `shouldSatisfy` (<= 20)
+  it "does not leak JSVal handles across repeated stream completions, errors, and cancellations" $
+    shouldNotLeakJSVals 200 runStreamLifecycleCycle
 
   it "collects Haskell closures captured by streamToJSStream on completion, error, and cancellation" $ do
     weakCompleted <- runStreamWithSentinel CompleteStream
@@ -68,16 +72,11 @@ leakSpec = describe "Web Streams memory leaks" $ do
     afterMemory <- getWasmMemoryBytes
     (afterMemory - beforeMemory) `shouldSatisfy` (< 16 * 1024 * 1024)
 
-  it "does not leak JSVal handles across repeated jsFetch calls" $ do
-    runFetchCycle
-    performMajorGC
-    performMajorGC
-    beforeHandles <- getLiveJSVals
-    replicateM_ 50 runFetchCycle
-    performMajorGC
-    performMajorGC
-    afterHandles <- getLiveJSVals
-    (afterHandles - beforeHandles) `shouldSatisfy` (<= 20)
+  it "does not leak JSVal handles across repeated jsFetch calls" $
+    shouldNotLeakJSVals 50 runFetchCycle
+
+  it "does not leak JSVal handles across repeated SubtleCrypto derivations" $
+    shouldNotLeakJSVals 50 runSubtleCycle
   where
     largeChunkSize = 256 * 1024
 
@@ -89,6 +88,21 @@ leakSpec = describe "Web Streams memory leaks" $ do
           _ <- jsResponseStatus response
           _ <- jsResponseBytes response
           pure ()
+
+    runSubtleCycle = do
+      crypto <- jsCrypto
+      subtle <- jsCryptoSubtle crypto
+      keyMaterial <- jsSubtleImportKeyRaw subtle ("password" :: ByteString) ImportPBKDF2 False [KeyDeriveKey]
+      key <-
+        jsSubtleDeriveKey
+          subtle
+          (DerivePBKDF2 (PBKDF2Params SHA256 ("salt" :: ByteString) 16))
+          keyMaterial
+          (DerivedHMAC SHA256 (Just 256))
+          True
+          [KeySign]
+      _ :: ByteString <- jsSubtleExportKeyRaw subtle key
+      pure ()
 
 data StreamLifecycle
   = CompleteStream

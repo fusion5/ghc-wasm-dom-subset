@@ -18,6 +18,8 @@ module Javascript.Imports
     -- * Binary data
     JSUint8Array,
     uint8ArrayToObject,
+    byteArrayToJSUint8Array,
+    jsUint8ArrayToByteArray,
     byteStringToJSUint8Array,
     jsUint8ArrayToByteString,
 
@@ -108,9 +110,26 @@ module Javascript.Imports
     -- * Web Crypto
     Crypto,
     cryptoToObject,
+    SubtleCrypto,
+    subtleCryptoToObject,
+    CryptoKey,
+    cryptoKeyToObject,
+    CryptoHash (..),
+    KeyUsage (..),
+    ImportKeyAlgorithm (..),
+    PBKDF2Params (..),
+    HKDFParams (..),
+    DeriveAlgorithm (..),
+    DerivedKeyAlgorithm (..),
     jsCrypto,
+    jsCryptoSubtle,
     getRandomBytes,
     randomUUID,
+    jsSubtleDigest,
+    jsSubtleImportKeyRaw,
+    jsSubtleDeriveKey,
+    jsSubtleDeriveBits,
+    jsSubtleExportKeyRaw,
 
     -- * JSON / Aeson
     decodeJSString,
