@@ -9,15 +9,18 @@ module Javascript.Imports
     jsStringToText,
 
     -- * Objects
-    Object,
+    Object(..),
     jsEmptyObject,
     getObjectField,
     setObjectField,
     checkIfObject,
 
     -- * Binary data
-    JSUint8Array,
-    uint8ArrayToObject,
+
+    -- The constructor of JSUint8Array is required to fix errors of type
+    -- "`JSUint8Array' cannot be marshalled in a foreign call because its data constructor is not
+    -- in scope when checking declaration: `foreign export javascript...'
+    JSUint8Array (..),
     byteArrayToJSUint8Array,
     jsUint8ArrayToByteArray,
     byteStringToJSUint8Array,
@@ -71,8 +74,7 @@ module Javascript.Imports
     jsFileLastModified,
     jsFileStream,
     StreamError (..),
-    ReadableStream,
-    readableStreamToObject,
+    ReadableStream (..),
     jsCancelStream,
     jsStreamToStream,
     streamToJSStream,
