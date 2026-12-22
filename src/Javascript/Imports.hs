@@ -62,6 +62,9 @@ module Javascript.Imports
     -- * Files & Web Streams
     File,
     fileToObject,
+    jsFileName,
+    jsFileType,
+    jsFileLastModified,
     jsFileStream,
     StreamError (..),
     ReadableStream,

@@ -14,3 +14,5 @@ from JavaScript. While it doesn't cover the full JavaScript
 in my opinion, it reasonably balances type safety, compilation speed and runtime speed.
 
 To get started, check the tests in `test/Spec.hs`, which show typical usage of the library.
+
+LLM disclaimer: basic code started manually, reviewed and added features with Google `antigravity`

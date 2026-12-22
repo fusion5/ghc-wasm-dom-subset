@@ -44,11 +44,14 @@ dispatchEventById elementId eventName =
         withNewEvent (unwrapJSString eventName, opts) $ \event ->
           withCallFunction element "dispatchEvent" [event] fromJSValUnchecked
 
-mkTestFile :: JSVal -> JSString -> IO JSVal
-mkTestFile content name =
+mkTestFileWithOptions :: JSVal -> JSString -> Text -> Int64 -> IO JSVal
+mkTestFileWithOptions content name mimeType lastModified =
   withGlobal "File" $ \fileCtor ->
     withToJSVal [content] $ \parts ->
-      jsNew fileCtor (parts, unwrapJSString name)
+      withCreate $ \opts -> do
+        jsSetProperty opts "type" (unwrapJSString (textToJSString mimeType))
+        jsSetProperty opts "lastModified" (fromIntegral lastModified :: Double)
+        jsNew fileCtor (parts, unwrapJSString name, opts)
 
 setInputFiles :: HTMLInputElement -> [JSVal] -> IO ()
 setInputFiles input rawFiles =
@@ -162,8 +165,8 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
       raw1 <- toJSVal ("first-file" :: ByteString)
       raw2 <- toJSVal ("second-file" :: ByteString)
-      f1 <- mkTestFile raw1 "a.txt"
-      f2 <- mkTestFile raw2 "b.txt"
+      f1 <- mkTestFileWithOptions raw1 "a.txt" "text/plain" 1_700_000_000_001
+      f2 <- mkTestFileWithOptions raw2 "b.txt" "" 1_700_000_000_002
       setInputFiles fileInput [f1, f2]
 
       files <- jsGetFiles fileInput
@@ -376,13 +379,17 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       jsHTMLElementRemoveEventListener button "click" listener
       freeEventListener listener
 
-    it "round-trips File wrapper and streams its contents via jsFileStream" $ do
+    it "round-trips File wrapper, reads metadata, and streams its contents via jsFileStream" $ do
       let content = "hello file stream" :: ByteString
+          expectedLastModified = 1_734_864_573_123 :: Int64
       rawBytes <- toJSVal content
-      rawFile <- mkTestFile rawBytes "sample.txt"
+      rawFile <- mkTestFileWithOptions rawBytes "report.json" "application/json" expectedLastModified
       file <- fromJSVal @File rawFile >>= shouldBeJust
       wrongValue <- toJSVal (42 :: Int)
       shouldRoundTripWrapper file wrongValue
+      jsFileName file `shouldReturn` "report.json"
+      jsFileType file `shouldReturn` "application/json"
+      jsFileLastModified file `shouldReturn` expectedLastModified
       fileStream <- jsFileStream file
       chunks <- runExceptT (S.toList_ $ jsStreamToStream fileStream) >>= shouldBeRight
       BS.concat chunks `shouldBe` content
