@@ -114,7 +114,7 @@ try {
   });
 
   page.on("pageerror", (err) => {
-    console.error("Page error:", err);
+    throw err
   });
 
   await page.goto(url, { waitUntil: "domcontentloaded" });

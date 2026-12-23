@@ -83,6 +83,7 @@ library
     , aeson
     , base
     , bytestring
+    , deepseq
     , ghc-wasm-dom-subset:ghc-wasm-dom-subset-compat
     , ram
     , streaming
@@ -92,7 +93,7 @@ library
   if !arch(wasm32)
     ghc-options: -fplugin=GHC.Wasm.FFI.Plugin
 
-  hs-source-dirs:  src
+  hs-source-dirs:     src
 
 library ghc-wasm-dom-subset-compat
   import:          shared-properties
@@ -148,4 +149,5 @@ test-suite ghc-wasm-dom-subset-test
       "-optl-Wl,--export=hs_init,--export=runTests"
 
   else
-    ghc-options: -fplugin=GHC.Wasm.FFI.Plugin
+    build-depends: ghc-wasm-dom-subset:ghc-wasm-dom-subset-compat
+    ghc-options:   -fplugin=GHC.Wasm.FFI.Plugin
