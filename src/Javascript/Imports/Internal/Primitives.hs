@@ -89,10 +89,10 @@ jsCheckedWrap check wrap value = do
 foreign import javascript unsafe "$1.length"
   jsStringUtf16Length :: JSString -> IO Int
 
-foreign import javascript unsafe "$2 === 0 ? '' : (globalThis.__ghcWasmTextDecoder ??= new TextDecoder('utf-8', {fatal: false})).decode(new Uint8Array(__exports.memory.buffer, $1, $2))"
+foreign import javascript unsafe "$2 === 0 ? '' : (globalThis.__ghcWasmTextDecoder ||= new TextDecoder('utf-8', {fatal: false})).decode(new Uint8Array(__exports.memory.buffer, $1, $2))"
   jsDecodeUtf8 :: Ptr CChar -> Int -> IO JSString
 
-foreign import javascript unsafe "(globalThis.__ghcWasmTextEncoder ??= new TextEncoder()).encodeInto($1, new Uint8Array(__exports.memory.buffer, $2, $3)).written"
+foreign import javascript unsafe "(globalThis.__ghcWasmTextEncoder ||= new TextEncoder()).encodeInto($1, new Uint8Array(__exports.memory.buffer, $2, $3)).written"
   jsEncodeUtf8Into :: JSString -> Ptr Word8 -> Int -> IO Int
 
 jsStringToUtf8ByteString :: JSString -> IO ByteString
