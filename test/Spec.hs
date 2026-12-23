@@ -115,16 +115,16 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       document <- jsDocument
       formElement <- jsGetElementById document "f" >>= shouldBeJust
       divElement <- jsGetElementById document "d" >>= shouldBeJust
-      isJust (jsCheckIfHTMLFormElement formElement) `shouldBe` True
-      isNothing (jsCheckIfHTMLFormElement divElement) `shouldBe` True
+      (isJust <$> jsCheckIfHTMLFormElement formElement) `shouldReturn` True
+      (isNothing <$> jsCheckIfHTMLFormElement divElement) `shouldReturn` True
 
     it "distinguishes JSHTMLInputElement from other JSHTMLElements" $ do
       setBodyHTML "<input id='i' /><div id='d'></div>"
       document <- jsDocument
       inputElement <- jsGetElementById document "i" >>= shouldBeJust
       divElement <- jsGetElementById document "d" >>= shouldBeJust
-      isJust (jsCheckIfHTMLInputElement inputElement) `shouldBe` True
-      isNothing (jsCheckIfHTMLInputElement divElement) `shouldBe` True
+      (isJust <$> jsCheckIfHTMLInputElement inputElement) `shouldReturn` True
+      (isNothing <$> jsCheckIfHTMLInputElement divElement) `shouldReturn` True
 
   describe "Attributes and properties" $ do
     it "reads, writes, and removes string attributes" $ do
@@ -152,8 +152,8 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       document <- jsDocument
       checkedElement <- jsGetElementById document "cb1" >>= shouldBeJust
       uncheckedElement <- jsGetElementById document "cb2" >>= shouldBeJust
-      checkedBox <- shouldBeJust $ jsCheckIfHTMLInputElement checkedElement
-      uncheckedBox <- shouldBeJust $ jsCheckIfHTMLInputElement uncheckedElement
+      checkedBox <- jsCheckIfHTMLInputElement checkedElement >>= shouldBeJust
+      uncheckedBox <- jsCheckIfHTMLInputElement uncheckedElement >>= shouldBeJust
       jsGetChecked checkedBox `shouldReturn` True
       jsGetChecked uncheckedBox `shouldReturn` False
       jsSetChecked uncheckedBox True
@@ -163,9 +163,9 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       setBodyHTML "<input id='file-input' type='file' multiple /><input id='text-input' type='text' />"
       document <- jsDocument
       fileEl <- jsGetElementById document "file-input" >>= shouldBeJust
-      fileInput <- shouldBeJust $ jsCheckIfHTMLInputElement fileEl
+      fileInput <- jsCheckIfHTMLInputElement fileEl >>= shouldBeJust
       textEl <- jsGetElementById document "text-input" >>= shouldBeJust
-      textInput <- shouldBeJust $ jsCheckIfHTMLInputElement textEl
+      textInput <- jsCheckIfHTMLInputElement textEl >>= shouldBeJust
 
       (length <$> jsGetFiles fileInput) `shouldReturn` 0
       (length <$> jsGetFiles textInput) `shouldReturn` 0
@@ -400,14 +400,14 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     prop "round-trips [Text]" $ roundTripJSVal @[Text]
     prop "round-trips [[Int]]" $ roundTripJSVal @[[Int]]
 
-  describe "ToJSVal / FromJSVal wrapper instances" $ do
+  describe "JSMarshal wrapper instances" $ do
     it "round-trips DOM element wrappers and rejects wrong types" $ do
       setBodyHTML "<div id='d'></div><form id='f'></form><input id='i' />"
       document <- jsDocument
       wrongValue <- jsToJSVal (42 :: Int)
       divElement <- jsGetElementById document "d" >>= shouldBeJust
-      formElement <- jsGetElementById document "f" >>= shouldBeJust >>= shouldBeJust . jsCheckIfHTMLFormElement
-      inputElement <- jsGetElementById document "i" >>= shouldBeJust >>= shouldBeJust . jsCheckIfHTMLInputElement
+      formElement <- jsGetElementById document "f" >>= shouldBeJust >>= jsCheckIfHTMLFormElement >>= shouldBeJust
+      inputElement <- jsGetElementById document "i" >>= shouldBeJust >>= jsCheckIfHTMLInputElement >>= shouldBeJust
       shouldRoundTripWrapper divElement wrongValue
       shouldRoundTripWrapper formElement wrongValue
       shouldRoundTripWrapper inputElement wrongValue

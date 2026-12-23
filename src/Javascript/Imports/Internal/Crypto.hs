@@ -47,41 +47,35 @@ import Javascript.Imports.Internal.Uint8Array
     jsByteArrayToJSUint8Array,
     jsUint8ArrayToByteArray,
   )
-import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCheckedWrap)
 import Prelude
 
 newtype JSCrypto = JSCrypto {jsCryptoToObject :: JSObject}
 
 foreign import javascript unsafe "$1 instanceof Crypto"
-  jsIsCrypto :: JSVal -> Bool
+  jsIsCrypto :: JSVal -> IO Bool
 
 instance JSMarshal JSCrypto where
   jsToJSVal (JSCrypto obj) = jsToJSVal obj
-  jsFromJSVal value
-    | jsIsCrypto value = Just . JSCrypto . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsCrypto (JSCrypto . JSObject)
 
 newtype JSSubtleCrypto = JSSubtleCrypto {jsSubtleCryptoToObject :: JSObject}
 
 foreign import javascript unsafe "$1 instanceof SubtleCrypto"
-  jsIsSubtleCrypto :: JSVal -> Bool
+  jsIsSubtleCrypto :: JSVal -> IO Bool
 
 instance JSMarshal JSSubtleCrypto where
   jsToJSVal (JSSubtleCrypto obj) = jsToJSVal obj
-  jsFromJSVal value
-    | jsIsSubtleCrypto value = Just . JSSubtleCrypto . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsSubtleCrypto (JSSubtleCrypto . JSObject)
 
 newtype JSCryptoKey = JSCryptoKey {jsCryptoKeyToObject :: JSObject}
 
 foreign import javascript unsafe "$1 instanceof CryptoKey"
-  jsIsCryptoKey :: JSVal -> Bool
+  jsIsCryptoKey :: JSVal -> IO Bool
 
 instance JSMarshal JSCryptoKey where
   jsToJSVal (JSCryptoKey obj) = jsToJSVal obj
-  jsFromJSVal value
-    | jsIsCryptoKey value = Just . JSCryptoKey . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsCryptoKey (JSCryptoKey . JSObject)
 
 data JSCryptoHash
   = JSSHA1

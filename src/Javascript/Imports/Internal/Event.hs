@@ -6,19 +6,17 @@ where
 
 import GHC.Wasm
 import Javascript.Imports.Internal.Object (JSObject (..))
-import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCheckedWrap)
 import Prelude
 
 newtype JSEvent = JSEvent {jsEventToObject :: JSObject}
 
 foreign import javascript unsafe "$1 instanceof Event"
-  jsIsEvent :: JSVal -> Bool
+  jsIsEvent :: JSVal -> IO Bool
 
 instance JSMarshal JSEvent where
   jsToJSVal (JSEvent obj) = jsToJSVal obj
-  jsFromJSVal value
-    | jsIsEvent value = Just . JSEvent . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsEvent (JSEvent . JSObject)
 
 foreign import javascript unsafe "$1.preventDefault()"
   jsPreventDefaultFFI :: JSVal -> IO ()

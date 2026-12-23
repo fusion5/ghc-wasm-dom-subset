@@ -12,20 +12,18 @@ import Data.Text (Text)
 import GHC.Wasm
 import Javascript.Imports.Internal.DSL (jsCallFunction, jsWithGetProperty)
 import Javascript.Imports.Internal.Object (JSObject (..))
-import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCheckedWrap)
 import Javascript.Imports.Internal.ReadableStream
 import Prelude
 
 newtype JSFile = JSFile {jsFileToObject :: JSObject}
 
 foreign import javascript unsafe "$1 instanceof File"
-  jsIsFile :: JSVal -> Bool
+  jsIsFile :: JSVal -> IO Bool
 
 instance JSMarshal JSFile where
   jsToJSVal (JSFile obj) = jsToJSVal obj
-  jsFromJSVal value
-    | jsIsFile value = Just . JSFile . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsFile (JSFile . JSObject)
 
 jsFileName :: JSFile -> IO Text
 jsFileName (JSFile (JSObject file)) =

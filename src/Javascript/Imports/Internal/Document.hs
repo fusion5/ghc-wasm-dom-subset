@@ -13,19 +13,17 @@ import Javascript.Imports.Internal.DSL (jsGlobal, jsWithCallFunction, jsWithJSVa
 import Javascript.Imports.Internal.HTMLCollection (JSHTMLCollection (..), jsHTMLCollectionToList)
 import Javascript.Imports.Internal.HTMLElement (JSHTMLElement)
 import Javascript.Imports.Internal.Object (JSObject (..))
-import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCheckedWrap)
 import Prelude
 
 newtype JSDocument = JSDocument {jsDocumentToObject :: JSObject}
 
 foreign import javascript unsafe "$1 instanceof Document"
-  jsIsDocument :: JSVal -> Bool
+  jsIsDocument :: JSVal -> IO Bool
 
 instance JSMarshal JSDocument where
   jsToJSVal (JSDocument obj) = jsToJSVal obj
-  jsFromJSVal value
-    | jsIsDocument value = Just . JSDocument . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsDocument (JSDocument . JSObject)
 
 jsDocument :: IO JSDocument
 jsDocument = JSDocument . JSObject <$> jsGlobal "document"

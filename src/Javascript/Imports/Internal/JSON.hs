@@ -58,7 +58,8 @@ jsAesonToJSVal value =
 -- value by serializing it via 'jsJSONStringify' and decoding with 'jsJSONStringToAeson'.
 jsValToAeson :: (Aeson.FromJSON a) => JSVal -> IO (Either Text a)
 jsValToAeson javascriptValue =
-  jsWithJSVal (jsUnwrapJSString <$> jsJSONStringify javascriptValue) $ \rawJsonString ->
-    if jsIsUndefined rawJsonString
+  jsWithJSVal (jsUnwrapJSString <$> jsJSONStringify javascriptValue) $ \rawJsonString -> do
+    undefinedValue <- jsIsUndefined rawJsonString
+    if undefinedValue
       then pure $ Left "JSON.stringify returned undefined"
       else jsJSONStringToAeson (JSString rawJsonString)

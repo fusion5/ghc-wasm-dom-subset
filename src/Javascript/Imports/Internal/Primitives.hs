@@ -1,6 +1,8 @@
 module Javascript.Imports.Internal.Primitives
   ( JSMarshal (..),
     jsCloneJSVal,
+    jsCheckedWrap,
+    jsIsNullish,
     jsNull,
     jsIsNull,
     jsIsUndefined,
@@ -35,13 +37,14 @@ import Prelude
 
 -- | Bidirectional marshaling between Haskell values and JavaScript 'JSVal' handles.
 --
--- Ownership contract:
+-- Ownership rules (so @jsWith*@ brackets can safely call 'freeJSVal'):
 --
--- * 'jsToJSVal' always returns a fresh 'JSVal' handle independent of the input
---   value's lifetime (safe to pass to 'freeJSVal').
--- * 'jsFromJSVal' and 'jsFromJSValUnchecked' always return a Haskell value
---   independent of the input 'JSVal' handle's lifetime (safe to use inside
---   bracketed scopes that free the input 'JSVal' on exit).
+-- * 'jsToJSVal' returns a fresh 'JSVal' handle that the caller owns and must
+--   eventually free (for @JSVal@/@JS*@ wrappers, this clones the handle so
+--   freeing the returned handle does not invalidate the original).
+-- * 'jsFromJSVal' and 'jsFromJSValUnchecked' return a value that does not
+--   depend on the input 'JSVal' handle staying alive (Haskell data is read
+--   strictly in 'IO', and @JSVal@/@JS*@ wrappers return a fresh cloned handle).
 class JSMarshal a where
   jsToJSVal :: a -> IO JSVal
   jsFromJSVal :: JSVal -> IO (Maybe a)
@@ -62,13 +65,26 @@ foreign import javascript unsafe "null"
   jsNull :: IO JSVal
 
 foreign import javascript unsafe "$1 === null"
-  jsIsNull :: JSVal -> Bool
+  jsIsNull :: JSVal -> IO Bool
 
 foreign import javascript unsafe "$1 === undefined"
-  jsIsUndefined :: JSVal -> Bool
+  jsIsUndefined :: JSVal -> IO Bool
+
+foreign import javascript unsafe "$1 === null || $1 === undefined"
+  jsIsNullish :: JSVal -> IO Bool
 
 foreign import javascript unsafe "typeof $1 === 'string'"
-  jsIsString :: JSVal -> Bool
+  jsIsString :: JSVal -> IO Bool
+
+-- | Runs an 'IO' type check on a 'JSVal' and, if it passes, wraps a fresh
+-- clone of the handle. The result is independent of the input handle's
+-- lifetime, as required by the 'JSMarshal' ownership contract.
+jsCheckedWrap :: (JSVal -> IO Bool) -> (JSVal -> a) -> JSVal -> IO (Maybe a)
+jsCheckedWrap check wrap value = do
+  ok <- check value
+  if ok
+    then Just . wrap <$> jsCloneJSVal value
+    else pure Nothing
 
 foreign import javascript unsafe "$1.length"
   jsStringUtf16Length :: JSString -> IO Int
@@ -111,17 +127,12 @@ instance JSMarshal JSVal where
 
 instance JSMarshal JSString where
   jsToJSVal (JSString value) = jsCloneJSVal value
-  jsFromJSVal value
-    | jsIsString value = Just . JSString <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsString JSString
 
 instance JSMarshal Text where
   jsToJSVal txt = jsUnwrapJSString <$> jsUtf8ByteStringToJSString (TE.encodeUtf8 txt)
-  jsFromJSVal value
-    | jsIsString value = do
-        bytes <- jsStringToUtf8ByteString (JSString value)
-        pure $! Just $! TE.decodeUtf8With TEE.lenientDecode bytes
-    | otherwise = pure Nothing
+  jsFromJSVal = strictFromJSVal jsIsString $ \value ->
+    TE.decodeUtf8With TEE.lenientDecode <$> jsStringToUtf8ByteString (JSString value)
 
 foreign import javascript unsafe "$1 ? true : false"
   jsFromBool :: Bool -> IO JSVal
@@ -189,9 +200,11 @@ instance JSMarshal Double where
 instance (JSMarshal a) => JSMarshal (Maybe a) where
   jsToJSVal Nothing = jsNull
   jsToJSVal (Just x) = jsToJSVal x
-  jsFromJSVal value
-    | jsIsNull value || jsIsUndefined value = pure (Just Nothing)
-    | otherwise = fmap Just <$> jsFromJSVal value
+  jsFromJSVal value = do
+    nullish <- jsIsNullish value
+    if nullish
+      then pure (Just Nothing)
+      else fmap Just <$> jsFromJSVal value
 
 foreign import javascript unsafe "[]"
   jsNewArray :: IO JSVal
@@ -200,7 +213,7 @@ foreign import javascript unsafe "$1.push($2)"
   jsPushArray :: JSVal -> JSVal -> IO ()
 
 foreign import javascript unsafe "Array.isArray($1)"
-  jsIsArray :: JSVal -> Bool
+  jsIsArray :: JSVal -> IO Bool
 
 foreign import javascript unsafe "$1.length"
   jsArrayLength :: JSVal -> IO Int
@@ -213,9 +226,11 @@ instance (JSMarshal a) => JSMarshal [a] where
     arr <- jsNewArray
     mapM_ (\x -> withTempJSVal (jsToJSVal x) (jsPushArray arr)) xs
     pure arr
-  jsFromJSVal value
-    | not (jsIsArray value) = pure Nothing
-    | otherwise = do
+  jsFromJSVal value = do
+    isArray <- jsIsArray value
+    if not isArray
+      then pure Nothing
+      else do
         len <- jsArrayLength value
         let go idx acc
               | idx >= len = pure $ Just (reverse acc)

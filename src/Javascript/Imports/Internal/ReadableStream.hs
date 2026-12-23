@@ -32,7 +32,7 @@ import Javascript.Imports.Internal.DSL
     jsWithJSVal,
   )
 import Javascript.Imports.Internal.Object (JSObject (..))
-import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCheckedWrap)
 import Javascript.Imports.Internal.StreamReader
   ( JSStreamReader (..),
     jsReaderRead,
@@ -52,13 +52,11 @@ newtype JSStreamError = JSStreamError Text
 newtype JSReadableStream = JSReadableStream {jsReadableStreamToObject :: JSObject}
 
 foreign import javascript unsafe "$1 instanceof ReadableStream"
-  jsIsReadableStream :: JSVal -> Bool
+  jsIsReadableStream :: JSVal -> IO Bool
 
 instance JSMarshal JSReadableStream where
   jsToJSVal (JSReadableStream obj) = jsToJSVal obj
-  jsFromJSVal value
-    | jsIsReadableStream value = Just . JSReadableStream . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsReadableStream (JSReadableStream . JSObject)
 
 jsCreateStream :: JSVal -> JSVal -> IO JSReadableStream
 jsCreateStream jsPull jsCancel =

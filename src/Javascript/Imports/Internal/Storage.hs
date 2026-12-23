@@ -13,19 +13,17 @@ import Data.Text (Text)
 import GHC.Wasm
 import Javascript.Imports.Internal.DSL (jsCallFunction_, jsGetProperty, jsWithCallFunction, jsWithGlobal)
 import Javascript.Imports.Internal.Object (JSObject (..))
-import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCheckedWrap)
 import Prelude
 
 newtype JSStorage = JSStorage {jsStorageToObject :: JSObject}
 
 foreign import javascript unsafe "$1 instanceof Storage"
-  jsIsStorage :: JSVal -> Bool
+  jsIsStorage :: JSVal -> IO Bool
 
 instance JSMarshal JSStorage where
   jsToJSVal (JSStorage obj) = jsToJSVal obj
-  jsFromJSVal value
-    | jsIsStorage value = Just . JSStorage . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsStorage (JSStorage . JSObject)
 
 jsLocalStorage :: IO JSStorage
 jsLocalStorage =

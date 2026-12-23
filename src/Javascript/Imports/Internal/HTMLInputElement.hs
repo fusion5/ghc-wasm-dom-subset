@@ -13,25 +13,22 @@ import Javascript.Imports.Internal.DSL (jsCallFunction, jsSetProperty, jsWithGet
 import Javascript.Imports.Internal.File (JSFile)
 import Javascript.Imports.Internal.HTMLElement
 import Javascript.Imports.Internal.Object (JSObject (..))
-import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal, jsIsNull, jsIsUndefined)
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCheckedWrap, jsIsNullish)
 import Prelude
 
 newtype JSHTMLInputElement = JSHTMLInputElement {jsHTMLInputElementToHTMLElement :: JSHTMLElement}
 
 instance JSMarshal JSHTMLInputElement where
   jsToJSVal (JSHTMLInputElement element) = jsToJSVal element
-  jsFromJSVal value
-    | jsIsHTMLInputElement value = Just . JSHTMLInputElement . JSHTMLElement . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsHTMLInputElement (JSHTMLInputElement . JSHTMLElement . JSObject)
 
 foreign import javascript unsafe "$1 instanceof HTMLInputElement"
-  jsIsHTMLInputElement :: JSVal -> Bool
+  jsIsHTMLInputElement :: JSVal -> IO Bool
 
-jsCheckIfHTMLInputElement :: JSHTMLElement -> Maybe JSHTMLInputElement
-jsCheckIfHTMLInputElement element@(JSHTMLElement (JSObject javascriptValue)) =
-  if jsIsHTMLInputElement javascriptValue
-    then Just $ JSHTMLInputElement element
-    else Nothing
+jsCheckIfHTMLInputElement :: JSHTMLElement -> IO (Maybe JSHTMLInputElement)
+jsCheckIfHTMLInputElement element@(JSHTMLElement (JSObject javascriptValue)) = do
+  isInput <- jsIsHTMLInputElement javascriptValue
+  pure $ if isInput then Just (JSHTMLInputElement element) else Nothing
 
 jsGetChecked :: JSHTMLInputElement -> IO Bool
 jsGetChecked (JSHTMLInputElement (JSHTMLElement (JSObject input))) =
@@ -46,9 +43,11 @@ jsGetFiles (JSHTMLInputElement (JSHTMLElement (JSObject input))) =
   jsWithGetProperty input "files" extractFiles
 
 extractFiles :: JSVal -> IO [JSFile]
-extractFiles fileListVal
-  | jsIsNull fileListVal || jsIsUndefined fileListVal = pure []
-  | otherwise = readFileList fileListVal
+extractFiles fileListVal = do
+  nullish <- jsIsNullish fileListVal
+  if nullish
+    then pure []
+    else readFileList fileListVal
 
 readFileList :: JSVal -> IO [JSFile]
 readFileList fileListVal = do

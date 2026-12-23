@@ -14,24 +14,24 @@ import Foreign.Ptr (Ptr)
 import GHC.Wasm
 import Javascript.Imports.Internal.DSL (jsWithGetProperty)
 import Javascript.Imports.Internal.Object (JSObject (..))
-import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCheckedWrap)
 import Prelude
 
 newtype JSUint8Array = JSUint8Array {jsUint8ArrayToObject :: JSObject}
 
 instance JSMarshal JSUint8Array where
   jsToJSVal (JSUint8Array obj) = jsToJSVal obj
-  jsFromJSVal value
-    | jsIsUint8Array value = Just . JSUint8Array . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsUint8Array (JSUint8Array . JSObject)
 
 instance JSMarshal ByteString where
   jsToJSVal bytes = do
     JSUint8Array (JSObject rawArray) <- jsByteArrayToJSUint8Array bytes
     pure rawArray
-  jsFromJSVal value
-    | jsIsUint8Array value = Just <$> jsUint8ArrayToByteArray (JSUint8Array (JSObject value))
-    | otherwise = pure Nothing
+  jsFromJSVal value = do
+    isUint8 <- jsIsUint8Array value
+    if isUint8
+      then Just <$> jsUint8ArrayToByteArray (JSUint8Array (JSObject value))
+      else pure Nothing
 
 jsUint8ArrayLength :: JSUint8Array -> IO Int
 jsUint8ArrayLength (JSUint8Array (JSObject arr)) =
@@ -46,7 +46,7 @@ foreign import javascript unsafe "$2 === 0 ? new Uint8Array(0) : new Uint8Array(
   jsCopyRTSToUint8Array :: Ptr Word8 -> Int -> IO JSUint8Array
 
 foreign import javascript unsafe "$1 instanceof Uint8Array"
-  jsIsUint8Array :: JSVal -> Bool
+  jsIsUint8Array :: JSVal -> IO Bool
 
 jsUint8ArrayToByteArray :: (BA.ByteArray a) => JSUint8Array -> IO a
 jsUint8ArrayToByteArray javascriptUint8Array = do

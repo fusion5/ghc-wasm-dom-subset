@@ -18,19 +18,17 @@ import Javascript.Imports.Internal.DSL (jsCallFunction, jsCallFunction_)
 import Javascript.Imports.Internal.EventListener
 import Javascript.Imports.Internal.HTMLCollection (JSHTMLCollection (..))
 import Javascript.Imports.Internal.Object
-import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCheckedWrap)
 import Prelude
 
 newtype JSHTMLElement = JSHTMLElement {jsHTMLElementToObject :: JSObject}
 
 foreign import javascript unsafe "$1 instanceof HTMLElement"
-  jsIsHTMLElement :: JSVal -> Bool
+  jsIsHTMLElement :: JSVal -> IO Bool
 
 instance JSMarshal JSHTMLElement where
   jsToJSVal (JSHTMLElement obj) = jsToJSVal obj
-  jsFromJSVal value
-    | jsIsHTMLElement value = Just . JSHTMLElement . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsHTMLElement (JSHTMLElement . JSObject)
 
 jsGetElementsByClassName :: JSHTMLElement -> JSString -> IO JSHTMLCollection
 jsGetElementsByClassName (JSHTMLElement (JSObject element)) className =

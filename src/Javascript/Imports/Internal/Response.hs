@@ -43,7 +43,7 @@ import Javascript.Imports.Internal.Uint8Array
   ( JSUint8Array (..),
     jsUint8ArrayToByteArray,
   )
-import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCheckedWrap)
 import Prelude
 
 newtype JSFetchError = JSFetchError Text
@@ -72,13 +72,11 @@ jsDefaultFetchOptions =
 newtype JSResponse = JSResponse {jsResponseToObject :: JSObject}
 
 foreign import javascript unsafe "$1 instanceof Response"
-  jsIsResponse :: JSVal -> Bool
+  jsIsResponse :: JSVal -> IO Bool
 
 instance JSMarshal JSResponse where
   jsToJSVal (JSResponse obj) = jsToJSVal obj
-  jsFromJSVal value
-    | jsIsResponse value = Just . JSResponse . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsResponse (JSResponse . JSObject)
 
 populateFetchInit :: JSFetchOptions -> JSVal -> IO ()
 populateFetchInit options initObj = do

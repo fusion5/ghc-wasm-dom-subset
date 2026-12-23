@@ -20,6 +20,7 @@ import Javascript.Imports.Internal.DSL
   )
 import Javascript.Imports.Internal.Primitives
   ( JSMarshal (..),
+    jsCheckedWrap,
     jsCloneJSVal,
     jsIsUndefined,
   )
@@ -30,9 +31,7 @@ newtype JSObject = JSObject JSVal
 
 instance JSMarshal JSObject where
   jsToJSVal (JSObject value) = jsCloneJSVal value
-  jsFromJSVal value
-    | jsIsObject value = Just . JSObject <$> jsCloneJSVal value
-    | otherwise = pure Nothing
+  jsFromJSVal = jsCheckedWrap jsIsObject JSObject
 
 jsGetField :: JSObject -> Text -> IO JSVal
 jsGetField (JSObject object) = jsGetProperty object
@@ -44,27 +43,30 @@ jsEmptyObject :: IO JSObject
 jsEmptyObject = JSObject <$> jsCreateObject
 
 foreign import javascript unsafe "$1 !== null && (typeof $1 === 'object')"
-  jsIsObject :: JSVal -> Bool
+  jsIsObject :: JSVal -> IO Bool
 
 jsGetMaybeField :: JSObject -> Text -> IO (Maybe JSVal)
 jsGetMaybeField object field = do
   value <- jsGetField object field
-  if jsIsUndefined value
+  undefinedValue <- jsIsUndefined value
+  if undefinedValue
     then freeJSVal value >> pure Nothing
     else pure $ Just value
 
 jsGetObjectField :: (JSMarshal a) => JSObject -> Text -> IO (Maybe a)
 jsGetObjectField (JSObject object) fieldName =
-  jsWithGetProperty object fieldName $ \value ->
-    if jsIsUndefined value
+  jsWithGetProperty object fieldName $ \value -> do
+    undefinedValue <- jsIsUndefined value
+    if undefinedValue
       then pure Nothing
       else jsFromJSVal value
 
 jsSetObjectField :: (JSMarshal a) => JSObject -> Text -> a -> IO ()
 jsSetObjectField (JSObject object) = jsSetProperty object
 
-jsCheckIfObject :: JSVal -> Maybe JSObject
-jsCheckIfObject javascriptValue =
-  if jsIsObject javascriptValue
-    then Just $ JSObject javascriptValue
-    else Nothing
+-- | Views a 'JSVal' as a 'JSObject' if it is a non-null object. The returned
+-- 'JSObject' shares the input handle (no clone).
+jsCheckIfObject :: JSVal -> IO (Maybe JSObject)
+jsCheckIfObject javascriptValue = do
+  isObject <- jsIsObject javascriptValue
+  pure $ if isObject then Just (JSObject javascriptValue) else Nothing
