@@ -73,8 +73,6 @@ module Javascript.Imports
     StreamError (..),
     ReadableStream (..),
     jsCancelStream,
-    jsStreamToStream,
-    streamToJSStream,
     withReadableStream,
     withJSStream,
 

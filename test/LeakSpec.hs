@@ -111,31 +111,30 @@ data StreamLifecycle
 
 runStreamLifecycleCycle :: IO ()
 runStreamLifecycleCycle = do
-  completedStream <- streamToJSStream (S.each (["a", "b"] :: [ByteString]))
-  _ <- runExceptT $ S.toList_ $ jsStreamToStream completedStream
+  withJSStream (S.each (["a", "b"] :: [ByteString])) $ \completedStream ->
+    void $ withReadableStream completedStream (runExceptT . S.toList_)
 
-  erroredStream <- streamToJSStream $ do
-    S.yield ("partial" :: ByteString)
-    lift $ throwE $ StreamError "boom"
-  _ <- runExceptT $ S.toList_ $ jsStreamToStream erroredStream
+  let failingStream = do
+        S.yield ("partial" :: ByteString)
+        lift $ throwE $ StreamError "boom"
+  withJSStream failingStream $ \erroredStream ->
+    void $ withReadableStream erroredStream (runExceptT . S.toList_)
 
-  cancelledStream <- streamToJSStream (S.each (["x", "y"] :: [ByteString]))
-  jsCancelStream cancelledStream
+  withJSStream (S.each (["x", "y"] :: [ByteString])) jsCancelStream
 
 -- | Allocates a fresh sentinel 'IORef', captures it inside a Haskell 'Stream',
--- runs that stream through 'streamToJSStream' to completion/error/cancellation,
+-- runs that stream through 'withJSStream' to completion/error/cancellation,
 -- and returns only a 'Weak' pointer to the sentinel.
 --
 -- Because the strong reference to @sentinel@ goes out of scope when this
 -- function returns, a subsequent 'performMajorGC' can collect it if and only if
--- 'streamToJSStream' freed its JSFFI callback 'StablePtr's and dropped the
+-- 'withJSStream' freed its JSFFI callback 'StablePtr's and dropped the
 -- 'Stream' closure.
 runStreamWithSentinel :: StreamLifecycle -> IO (Weak (IORef ()))
 runStreamWithSentinel lifecycle = do
   sentinel <- newIORef ()
   weakSentinel <- mkWeakIORef sentinel (pure ())
-  readableStream <- streamToJSStream (buildSentinelStream lifecycle sentinel)
-  finishSentinelStream lifecycle readableStream
+  withJSStream (buildSentinelStream lifecycle sentinel) (finishSentinelStream lifecycle)
   pure weakSentinel
 
 buildSentinelStream ::
@@ -156,14 +155,14 @@ buildSentinelStream CancelStream sentinel = do
 finishSentinelStream :: StreamLifecycle -> ReadableStream -> IO ()
 finishSentinelStream CancelStream readableStream =
   jsCancelStream readableStream
-finishSentinelStream _otherLifecycle readableStream = do
-  void $ runExceptT $ S.toList_ $ jsStreamToStream readableStream
+finishSentinelStream _otherLifecycle readableStream =
+  void $ withReadableStream readableStream (runExceptT . S.toList_)
 
 streamLargeChunk :: Int -> Word8 -> IO ()
-streamLargeChunk chunkSize byteValue = do
-  readableStream <- streamToJSStream (S.yield (BS.replicate chunkSize byteValue))
-  result <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
-  fmap (sum . map BS.length) result `shouldBe` Right chunkSize
+streamLargeChunk chunkSize byteValue =
+  withJSStream (S.yield (BS.replicate chunkSize byteValue)) $ \readableStream -> do
+    result <- withReadableStream readableStream (runExceptT . S.toList_)
+    fmap (sum . map BS.length) result `shouldBe` Right chunkSize
 
 runBracketedEarlyExitSentinel :: IO (Weak (IORef ()))
 runBracketedEarlyExitSentinel = do

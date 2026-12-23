@@ -4,8 +4,6 @@ module Javascript.Imports.Internal.ReadableStream
     jsCreateStream,
     jsReadableStreamReader,
     jsCancelStream,
-    jsStreamToStream,
-    streamToJSStream,
     withReadableStream,
     withJSStream,
   )
@@ -108,38 +106,6 @@ readNextChunk reader = try @JSException $ do
   if isDone
     then pure Nothing
     else Just <$> jsStreamReaderResultValue result
-
--- | Converts a JavaScript 'ReadableStream' of @Uint8Array@ chunks into a Haskell
--- 'Stream'.
---
--- The returned stream must be drained to completion (or until it errors) so
--- that 'jsReaderReleaseLock' is called; for early termination (e.g. @S.take@)
--- or exception safety, prefer 'withReadableStream'.
-jsStreamToStream :: ReadableStream -> Stream (Of ByteString) (ExceptT StreamError IO) ()
-jsStreamToStream readableStream =
-  liftIO (try @JSException $ jsReadableStreamReader readableStream)
-    >>= either failWithJSException readStreamChunks
-  where
-    readStreamChunks reader =
-      liftIO (readNextChunk reader) >>= handleReadResult reader
-
-    handleReadResult reader (Left exception) = do
-      liftIO $ jsReaderReleaseLock reader
-      failWithJSException exception
-    handleReadResult reader (Right Nothing) =
-      liftIO $ jsReaderReleaseLock reader
-    handleReadResult reader (Right (Just rawValue)) =
-      liftIO (fromJSVal @ByteString rawValue) >>= handleChunk reader
-
-    handleChunk reader Nothing = do
-      liftIO $ jsReaderReleaseLock reader
-      lift $ throwE $ StreamError "ReadableStream yielded a non-Uint8Array chunk"
-    handleChunk reader (Just chunk) = do
-      yield chunk
-      readStreamChunks reader
-
-    failWithJSException exception =
-      lift $ throwE $ StreamError $ T.pack $ show exception
 
 -- | Acquires a reader lock on a 'ReadableStream', passes its chunks as a
 -- Haskell 'Stream' to the callback, and always releases the reader lock when

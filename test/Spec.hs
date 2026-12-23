@@ -255,8 +255,8 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       handled <- newEmptyMVar
       listener <- mkPreventDefaultEventListener $ \_event -> do
         -- Exercise an async stream call inside the handler to verify async works
-        readableStream <- streamToJSStream (S.yield ("ok" :: ByteString))
-        result <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
+        result <- withJSStream (S.yield ("ok" :: ByteString)) $ \readableStream ->
+          withReadableStream readableStream (runExceptT . S.toList_)
         putMVar handled (fmap BS.concat result)
       jsHTMLElementAddEventListener form "submit" listener
       -- dispatchEvent returns False iff preventDefault() was called synchronously
@@ -424,15 +424,14 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       subtle <- jsCryptoSubtle crypto
       cryptoKey <- jsSubtleImportKeyRaw subtle ("key" :: ByteString) ImportPBKDF2 False [KeyDeriveBits]
       uint8Array <- byteArrayToJSUint8Array ("abc" :: ByteString)
-      readableStream <- streamToJSStream (S.yield ("x" :: ByteString))
       shouldRoundTripWrapper localStorage wrongValue
       shouldRoundTripWrapper sessionStorage wrongValue
       shouldRoundTripWrapper crypto wrongValue
       shouldRoundTripWrapper subtle wrongValue
       shouldRoundTripWrapper cryptoKey wrongValue
       shouldRoundTripWrapper uint8Array wrongValue
-      shouldRoundTripWrapper readableStream wrongValue
-      jsCancelStream readableStream
+      withJSStream (S.yield ("x" :: ByteString)) $ \readableStream ->
+        shouldRoundTripWrapper readableStream wrongValue
 
     it "round-trips Event wrapper from an EventListener callback" $ do
       setBodyHTML "<button id='btn'>Click</button>"
@@ -460,39 +459,39 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       jsFileType file `shouldReturn` "application/json"
       jsFileLastModified file `shouldReturn` expectedLastModified
       fileStream <- jsFileStream file
-      chunks <- runExceptT (S.toList_ $ jsStreamToStream fileStream) >>= shouldBeRight
+      chunks <- withReadableStream fileStream (runExceptT . S.toList_) >>= shouldBeRight
       BS.concat chunks `shouldBe` content
 
   describe "Web Streams" $ do
-    it "round-trips chunks through streamToJSStream and jsStreamToStream and releases reader lock" $ do
+    it "round-trips chunks through withJSStream and withReadableStream and releases reader lock" $ do
       let chunks = ["chunk1-", "chunk2-", "chunk3"] :: [ByteString]
-      readableStream <- streamToJSStream (S.each chunks)
-      firstRead <- runExceptT (S.toList_ $ jsStreamToStream readableStream) >>= shouldBeRight
-      BS.concat firstRead `shouldBe` "chunk1-chunk2-chunk3"
-      -- Reader lock must have been released so acquiring a new reader succeeds
-      secondRead <- runExceptT (S.toList_ $ jsStreamToStream readableStream) >>= shouldBeRight
-      secondRead `shouldBe` []
+      withJSStream (S.each chunks) $ \readableStream -> do
+        firstRead <- withReadableStream readableStream (runExceptT . S.toList_) >>= shouldBeRight
+        BS.concat firstRead `shouldBe` "chunk1-chunk2-chunk3"
+        -- Reader lock must have been released so acquiring a new reader succeeds
+        secondRead <- withReadableStream readableStream (runExceptT . S.toList_) >>= shouldBeRight
+        secondRead `shouldBe` []
 
-    prop "round-trips arbitrary ByteString chunk lists through streamToJSStream and jsStreamToStream" $
+    prop "round-trips arbitrary ByteString chunk lists through withJSStream and withReadableStream" $
       \(chunks :: [ByteString]) -> ioProperty $ do
-        readableStream <- streamToJSStream (S.each chunks)
-        result <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
-        pure $ result === Right chunks
+        withJSStream (S.each chunks) $ \readableStream -> do
+          result <- withReadableStream readableStream (runExceptT . S.toList_)
+          pure $ result === Right chunks
 
     it "propagates stream errors into Left StreamError instead of throwing" $ do
       let failingStream = do
             S.yield ("partial" :: ByteString)
             lift $ throwE $ StreamError "boom"
-      readableStream <- streamToJSStream failingStream
-      StreamError errorMessage <- runExceptT (S.toList_ $ jsStreamToStream readableStream) >>= shouldBeLeft
-      errorMessage `shouldSatisfy` T.isInfixOf "boom"
-      errorMessage `shouldSatisfy` (not . T.isInfixOf "StreamError")
+      withJSStream failingStream $ \readableStream -> do
+        StreamError errorMessage <- withReadableStream readableStream (runExceptT . S.toList_) >>= shouldBeLeft
+        errorMessage `shouldSatisfy` T.isInfixOf "boom"
+        errorMessage `shouldSatisfy` (not . T.isInfixOf "StreamError")
 
-    it "cancels a streamToJSStream cleanly" $ do
-      readableStream <- streamToJSStream (S.each (["one", "two"] :: [ByteString]))
-      jsCancelStream readableStream
-      readAfterCancel <- runExceptT $ S.toList_ $ jsStreamToStream readableStream
-      readAfterCancel `shouldBe` Right []
+    it "cancels a withJSStream cleanly" $ do
+      withJSStream (S.each (["one", "two"] :: [ByteString])) $ \readableStream -> do
+        jsCancelStream readableStream
+        readAfterCancel <- withReadableStream readableStream (runExceptT . S.toList_)
+        readAfterCancel `shouldBe` Right []
 
     it "releases the reader lock on early termination with withReadableStream" $ do
       withJSStream (S.each (["first", "second", "third"] :: [ByteString])) $ \readableStream -> do
