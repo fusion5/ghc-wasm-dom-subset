@@ -118,76 +118,73 @@ instance JSMarshal JSString where
 instance JSMarshal Text where
   jsToJSVal txt = jsUnwrapJSString <$> jsUtf8ByteStringToJSString (TE.encodeUtf8 txt)
   jsFromJSVal value
-    | jsIsString value = Just . TE.decodeUtf8With TEE.lenientDecode <$> jsStringToUtf8ByteString (JSString value)
+    | jsIsString value = do
+        bytes <- jsStringToUtf8ByteString (JSString value)
+        pure $! Just $! TE.decodeUtf8With TEE.lenientDecode bytes
     | otherwise = pure Nothing
 
 foreign import javascript unsafe "$1 ? true : false"
   jsFromBool :: Bool -> IO JSVal
 
 foreign import javascript unsafe "typeof $1 === 'boolean'"
-  jsIsBool :: JSVal -> Bool
+  jsIsBool :: JSVal -> IO Bool
 
 foreign import javascript unsafe "Boolean($1)"
-  jsToBool :: JSVal -> Bool
+  jsToBool :: JSVal -> IO Bool
+
+-- | Runs a type check and, if it passes, a read, both strictly in 'IO', so the
+-- result never references the 'JSVal' handle lazily.
+strictFromJSVal :: (JSVal -> IO Bool) -> (JSVal -> IO a) -> JSVal -> IO (Maybe a)
+strictFromJSVal check convert value = do
+  ok <- check value
+  if ok
+    then do
+      x <- convert value
+      x `seq` pure (Just x)
+    else pure Nothing
 
 instance JSMarshal Bool where
   jsToJSVal = jsFromBool
-  jsFromJSVal value =
-    pure $
-      if jsIsBool value
-        then Just $ jsToBool value
-        else Nothing
+  jsFromJSVal = strictFromJSVal jsIsBool jsToBool
 
 foreign import javascript unsafe "$1"
   jsFromInt :: Int -> IO JSVal
 
 foreign import javascript unsafe "typeof $1 === 'number' && Number.isInteger($1) && $1 >= -2147483648 && $1 <= 2147483647"
-  jsIsInt :: JSVal -> Bool
+  jsIsInt :: JSVal -> IO Bool
 
 foreign import javascript unsafe "$1"
-  jsToInt :: JSVal -> Int
+  jsToInt :: JSVal -> IO Int
 
 instance JSMarshal Int where
   jsToJSVal = jsFromInt
-  jsFromJSVal value =
-    pure $
-      if jsIsInt value
-        then Just $ jsToInt value
-        else Nothing
+  jsFromJSVal = strictFromJSVal jsIsInt jsToInt
 
 foreign import javascript unsafe "$1"
   jsFromInt64 :: Int64 -> IO JSVal
 
 foreign import javascript unsafe "typeof $1 === 'bigint' && $1 >= -9223372036854775808n && $1 <= 9223372036854775807n"
-  jsIsInt64 :: JSVal -> Bool
+  jsIsInt64 :: JSVal -> IO Bool
 
 foreign import javascript unsafe "$1"
-  jsToInt64 :: JSVal -> Int64
+  jsToInt64 :: JSVal -> IO Int64
 
 instance JSMarshal Int64 where
   jsToJSVal = jsFromInt64
-  jsFromJSVal value =
-    pure $
-      if jsIsInt64 value
-        then Just $ jsToInt64 value
-        else Nothing
+  jsFromJSVal = strictFromJSVal jsIsInt64 jsToInt64
 
 foreign import javascript unsafe "$1"
   jsFromDouble :: Double -> IO JSVal
 
 foreign import javascript unsafe "typeof $1 === 'number'"
-  jsIsDouble :: JSVal -> Bool
+  jsIsDouble :: JSVal -> IO Bool
 
 foreign import javascript unsafe "$1"
-  jsToDouble :: JSVal -> Double
+  jsToDouble :: JSVal -> IO Double
 
 instance JSMarshal Double where
   jsToJSVal = jsFromDouble
-  jsFromJSVal value =
-    pure $
-      if jsIsDouble value
-        then Just $ jsToDouble value
-        else Nothing
+  jsFromJSVal = strictFromJSVal jsIsDouble jsToDouble
 
 instance (JSMarshal a) => JSMarshal (Maybe a) where
   jsToJSVal Nothing = jsNull

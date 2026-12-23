@@ -36,6 +36,11 @@ import Javascript.Imports.Internal.Primitives
   )
 import Prelude
 
+-- | Acquires a 'JSVal', runs the action, and frees the handle afterwards.
+--
+-- The action must not return anything that still references the handle
+-- lazily. All 'JSMarshal' instances guarantee this by reading the JS value
+-- strictly in 'IO'.
 jsWithJSVal :: IO JSVal -> (JSVal -> IO a) -> IO a
 jsWithJSVal acquire = bracket acquire freeJSVal
 
@@ -158,6 +163,8 @@ jsGetProperty obj prop = jsWithTextJSString prop (jsGetPropertyFFI obj)
 
 jsWithGetProperty :: JSVal -> Text -> (JSVal -> IO a) -> IO a
 jsWithGetProperty obj prop = jsWithJSVal (jsGetProperty obj prop)
+
+-- jsWithGetProperty obj prop act = act $ jsGetProperty obj prop
 
 jsCallFunction :: (JSToArgs args) => JSVal -> Text -> args -> IO JSVal
 jsCallFunction obj method args =
