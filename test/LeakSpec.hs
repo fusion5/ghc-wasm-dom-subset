@@ -21,10 +21,10 @@ import System.Mem.Weak (Weak, deRefWeak)
 import Test.Hspec
 
 getLiveJSVals :: IO Int
-getLiveJSVals = jsWithCallGlobal "__liveJSVals" () fromJSValUnchecked
+getLiveJSVals = jsWithCallGlobal "__liveJSVals" () jsFromJSValUnchecked
 
 getWasmMemoryBytes :: IO Int
-getWasmMemoryBytes = jsWithCallGlobal "__wasmMemoryBytes" () fromJSValUnchecked
+getWasmMemoryBytes = jsWithCallGlobal "__wasmMemoryBytes" () jsFromJSValUnchecked
 
 shouldNotLeakJSVals :: Int -> IO () -> Expectation
 shouldNotLeakJSVals iterations action = do

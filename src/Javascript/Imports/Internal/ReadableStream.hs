@@ -20,15 +20,19 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Wasm
 import Javascript.Imports.Internal.DSL
-  ( jsCallFunction_,
+  ( jsAsyncCallback1,
+    jsCallFunction,
+    jsCallFunction_,
     jsNew,
     jsWithAwait,
     jsWithCallFunction,
     jsWithCreateWith,
     jsWithGetProperty,
     jsWithGlobal,
+    jsWithJSVal,
   )
 import Javascript.Imports.Internal.Object (JSObject (..))
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
 import Javascript.Imports.Internal.StreamReader
   ( JSStreamReader (..),
     jsReaderRead,
@@ -39,10 +43,6 @@ import Javascript.Imports.Internal.StreamReaderResult
     jsStreamReaderResultValue,
   )
 import Javascript.Imports.Internal.Uint8Array (JSUint8Array (..), jsByteArrayToJSUint8Array)
-import Miso.DSL (FromJSVal (..), ToJSVal (..))
-import Miso.DSL qualified as DSL
-import Miso.FFI qualified as FFI
-import Miso.String qualified as MS
 import Prelude
 import Streaming.Prelude (Of, Stream, next, yield)
 
@@ -50,17 +50,15 @@ newtype JSStreamError = JSStreamError Text
   deriving (Show, Eq)
 
 newtype JSReadableStream = JSReadableStream {jsReadableStreamToObject :: JSObject}
-  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof ReadableStream"
   jsIsReadableStream :: JSVal -> Bool
 
-instance FromJSVal JSReadableStream where
-  fromJSVal value =
-    pure $
-      if jsIsReadableStream value
-        then Just $ JSReadableStream $ JSObject value
-        else Nothing
+instance JSMarshal JSReadableStream where
+  jsToJSVal (JSReadableStream obj) = jsToJSVal obj
+  jsFromJSVal value
+    | jsIsReadableStream value = Just . JSReadableStream . JSObject <$> jsCloneJSVal value
+    | otherwise = pure Nothing
 
 jsCreateStream :: JSVal -> JSVal -> IO JSReadableStream
 jsCreateStream jsPull jsCancel =
@@ -70,7 +68,7 @@ jsCreateStream jsPull jsCancel =
 
 jsReadableStreamReader :: JSReadableStream -> IO JSStreamReader
 jsReadableStreamReader (JSReadableStream (JSObject readableStream)) =
-  JSStreamReader . JSObject <$> FFI.callFunction readableStream "getReader" ()
+  JSStreamReader . JSObject <$> jsCallFunction readableStream "getReader" ()
 
 jsCancelStream :: JSReadableStream -> IO ()
 jsCancelStream (JSReadableStream (JSObject readableStream)) =
@@ -79,7 +77,7 @@ jsCancelStream (JSReadableStream (JSObject readableStream)) =
 
 jsCancelStreamIfUnlocked :: JSReadableStream -> IO ()
 jsCancelStreamIfUnlocked readableStream@(JSReadableStream (JSObject rawStream)) = do
-  locked <- jsWithGetProperty rawStream "locked" fromJSValUnchecked
+  locked <- jsWithGetProperty rawStream "locked" jsFromJSValUnchecked
   unless locked $ jsCancelStream readableStream
 
 jsEnqueue :: JSVal -> JSUint8Array -> IO ()
@@ -97,7 +95,7 @@ jsError controller err =
 jsNewError :: Text -> IO JSVal
 jsNewError message =
   jsWithGlobal "Error" $ \errorCtor ->
-    jsNew errorCtor [MS.ms message]
+    jsNew errorCtor [message]
 
 readNextChunk :: JSStreamReader -> IO (Either JSException (Maybe JSVal))
 readNextChunk reader = try @JSException $ do
@@ -134,7 +132,7 @@ jsWithReadableStream readableStream action =
       lift $ throwE $ JSStreamError $ T.pack $ show exception
     handleReadResult _reader (Right Nothing) = pure ()
     handleReadResult reader (Right (Just rawValue)) =
-      liftIO (fromJSVal @ByteString rawValue) >>= handleChunk reader
+      liftIO (jsWithJSVal (pure rawValue) (jsFromJSVal @ByteString)) >>= handleChunk reader
 
     handleChunk _reader Nothing =
       lift $ throwE $ JSStreamError "ReadableStream yielded a non-Uint8Array chunk"
@@ -146,8 +144,8 @@ streamToJSStream :: Stream (Of ByteString) (ExceptT JSStreamError IO) () -> IO J
 streamToJSStream initialStream = do
   streamRef <- newIORef initialStream
   callbacksRef <- newIORef Nothing
-  jsPull <- DSL.asyncCallback1 $ pullNextChunk streamRef callbacksRef
-  jsCancel <- DSL.asyncCallback1 $ \_reason -> releaseStreamCallbacks streamRef callbacksRef
+  jsPull <- jsAsyncCallback1 $ pullNextChunk streamRef callbacksRef
+  jsCancel <- jsAsyncCallback1 $ \_reason -> releaseStreamCallbacks streamRef callbacksRef
   writeIORef callbacksRef $ Just [jsPull, jsCancel]
   jsCreateStream jsPull jsCancel
   where

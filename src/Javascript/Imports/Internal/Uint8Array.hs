@@ -14,24 +14,28 @@ import Foreign.Ptr (Ptr)
 import GHC.Wasm
 import Javascript.Imports.Internal.DSL (jsWithGetProperty)
 import Javascript.Imports.Internal.Object (JSObject (..))
-import Miso.DSL (FromJSVal (..), ToJSVal (..))
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
 import Prelude
 
 newtype JSUint8Array = JSUint8Array {jsUint8ArrayToObject :: JSObject}
-  deriving (ToJSVal)
 
-instance FromJSVal JSUint8Array where
-  fromJSVal = pure . checkIfUint8Array
+instance JSMarshal JSUint8Array where
+  jsToJSVal (JSUint8Array obj) = jsToJSVal obj
+  jsFromJSVal value
+    | jsIsUint8Array value = Just . JSUint8Array . JSObject <$> jsCloneJSVal value
+    | otherwise = pure Nothing
 
-instance ToJSVal ByteString where
-  toJSVal bytes = jsByteArrayToJSUint8Array bytes >>= toJSVal
-
-instance FromJSVal ByteString where
-  fromJSVal value = traverse jsUint8ArrayToByteArray (checkIfUint8Array value)
+instance JSMarshal ByteString where
+  jsToJSVal bytes = do
+    JSUint8Array (JSObject rawArray) <- jsByteArrayToJSUint8Array bytes
+    pure rawArray
+  jsFromJSVal value
+    | jsIsUint8Array value = Just <$> jsUint8ArrayToByteArray (JSUint8Array (JSObject value))
+    | otherwise = pure Nothing
 
 jsUint8ArrayLength :: JSUint8Array -> IO Int
 jsUint8ArrayLength (JSUint8Array (JSObject arr)) =
-  jsWithGetProperty arr "length" fromJSValUnchecked
+  jsWithGetProperty arr "length" jsFromJSValUnchecked
 
 foreign import javascript unsafe "new Uint8Array(__exports.memory.buffer).set($1, $2)"
   jsCopyUint8ArrayToRTS :: JSUint8Array -> Ptr Word8 -> IO ()
@@ -43,12 +47,6 @@ foreign import javascript unsafe "$2 === 0 ? new Uint8Array(0) : new Uint8Array(
 
 foreign import javascript unsafe "$1 instanceof Uint8Array"
   jsIsUint8Array :: JSVal -> Bool
-
-checkIfUint8Array :: JSVal -> Maybe JSUint8Array
-checkIfUint8Array javascriptValue =
-  if jsIsUint8Array javascriptValue
-    then Just $ JSUint8Array $ JSObject javascriptValue
-    else Nothing
 
 jsUint8ArrayToByteArray :: (BA.ByteArray a) => JSUint8Array -> IO a
 jsUint8ArrayToByteArray javascriptUint8Array = do

@@ -9,24 +9,20 @@ where
 
 import Data.Maybe (catMaybes)
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (jsSetProperty, jsWithGetProperty)
+import Javascript.Imports.Internal.DSL (jsCallFunction, jsSetProperty, jsWithGetProperty, jsWithJSVal)
 import Javascript.Imports.Internal.File (JSFile)
 import Javascript.Imports.Internal.HTMLElement
 import Javascript.Imports.Internal.Object (JSObject (..))
-import Miso.DSL (FromJSVal (..), ToJSVal (..))
-import Miso.DSL qualified as DSL
-import Miso.FFI qualified as FFI
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal, jsIsNull, jsIsUndefined)
 import Prelude
 
 newtype JSHTMLInputElement = JSHTMLInputElement {jsHTMLInputElementToHTMLElement :: JSHTMLElement}
-  deriving (ToJSVal)
 
-instance FromJSVal JSHTMLInputElement where
-  fromJSVal value =
-    pure $
-      if jsIsHTMLInputElement value
-        then Just $ JSHTMLInputElement $ JSHTMLElement $ JSObject value
-        else Nothing
+instance JSMarshal JSHTMLInputElement where
+  jsToJSVal (JSHTMLInputElement element) = jsToJSVal element
+  jsFromJSVal value
+    | jsIsHTMLInputElement value = Just . JSHTMLInputElement . JSHTMLElement . JSObject <$> jsCloneJSVal value
+    | otherwise = pure Nothing
 
 foreign import javascript unsafe "$1 instanceof HTMLInputElement"
   jsIsHTMLInputElement :: JSVal -> Bool
@@ -39,7 +35,7 @@ jsCheckIfHTMLInputElement element@(JSHTMLElement (JSObject javascriptValue)) =
 
 jsGetChecked :: JSHTMLInputElement -> IO Bool
 jsGetChecked (JSHTMLInputElement (JSHTMLElement (JSObject input))) =
-  jsWithGetProperty input "checked" fromJSValUnchecked
+  jsWithGetProperty input "checked" jsFromJSValUnchecked
 
 jsSetChecked :: JSHTMLInputElement -> Bool -> IO ()
 jsSetChecked (JSHTMLInputElement (JSHTMLElement (JSObject input))) =
@@ -50,20 +46,15 @@ jsGetFiles (JSHTMLInputElement (JSHTMLElement (JSObject input))) =
   jsWithGetProperty input "files" extractFiles
 
 extractFiles :: JSVal -> IO [JSFile]
-extractFiles fileListVal =
-  isNilJSVal fileListVal >>= \case
-    True -> pure []
-    False -> readFileList fileListVal
+extractFiles fileListVal
+  | jsIsNull fileListVal || jsIsUndefined fileListVal = pure []
+  | otherwise = readFileList fileListVal
 
 readFileList :: JSVal -> IO [JSFile]
 readFileList fileListVal = do
-  size <- jsWithGetProperty fileListVal "length" fromJSValUnchecked
-  rawFiles <- mapM (getFileListItem fileListVal) [0 .. size - 1]
-  catMaybes <$> mapM fromJSVal rawFiles
+  size <- jsWithGetProperty fileListVal "length" jsFromJSValUnchecked
+  catMaybes <$> mapM (\index -> jsWithJSVal (getFileListItem fileListVal index) jsFromJSVal) [0 .. size - 1]
 
 getFileListItem :: JSVal -> Int -> IO JSVal
 getFileListItem fileListVal index =
-  FFI.callFunction fileListVal "item" [index]
-
-isNilJSVal :: JSVal -> IO Bool
-isNilJSVal value = (||) <$> DSL.isNull value <*> DSL.isUndefined value
+  jsCallFunction fileListVal "item" [index]

@@ -3,8 +3,7 @@ module Javascript.Imports
     module GHC.Wasm,
 
     -- * JavaScript value conversion
-    ToJSVal (..),
-    FromJSVal (..),
+    JSMarshal (..),
     jsTextToJSString,
     jsStringToText,
 
@@ -173,11 +172,11 @@ jsGetElementsByClass :: JSHTMLElement -> Text -> IO [JSHTMLElement]
 jsGetElementsByClass element className = do
   collection <- jsGetElementsByClassName element (jsTextToJSString className)
   rawElements <- jsHTMLCollectionToList collection
-  catMaybes <$> mapM fromJSVal rawElements
+  catMaybes <$> mapM jsFromJSVal rawElements
 
 jsGetAttributeString :: JSHTMLElement -> Text -> IO (Maybe Text)
 jsGetAttributeString element attributeName =
-  jsGetHTMLElementAttribute element (jsTextToJSString attributeName) >>= fromJSVal
+  jsGetHTMLElementAttribute element (jsTextToJSString attributeName) >>= jsFromJSVal
 
 jsSetAttributeString :: JSHTMLElement -> Text -> Text -> IO ()
 jsSetAttributeString element attributeName value =

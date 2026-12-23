@@ -45,7 +45,7 @@ dispatchEventById elementId eventName =
     jsWithCallFunction document "getElementById" [jsUnwrapJSString elementId] $ \element ->
       jsWithCreateWith [("cancelable", True)] $ \opts ->
         jsWithNewEvent (jsUnwrapJSString eventName, opts) $ \event ->
-          jsWithCallFunction element "dispatchEvent" [event] fromJSValUnchecked
+          jsWithCallFunction element "dispatchEvent" [event] jsFromJSValUnchecked
 
 mkTestFileWithOptions :: JSVal -> JSString -> Text -> Int64 -> IO JSVal
 mkTestFileWithOptions content name mimeType lastModified =
@@ -63,7 +63,7 @@ setInputFiles input rawFiles =
       jsWithGetProperty dt "items" $ \items -> do
         forM_ rawFiles $ \file -> jsCallFunction_ items "add" [file]
         jsWithGetProperty dt "files" $ \fileList -> do
-          rawInput <- toJSVal input
+          rawInput <- jsToJSVal input
           jsSetProperty rawInput "files" fileList
 
 clearStorage :: IO ()
@@ -76,9 +76,9 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
   describe "DOM queries and elements" $ do
     it "treats document as a JSDocument and not a JSHTMLElement" $ do
       document <- jsDocument
-      rawDocument <- toJSVal document
-      asDocument <- fromJSVal @JSDocument rawDocument
-      asElement <- fromJSVal @JSHTMLElement rawDocument
+      rawDocument <- jsToJSVal document
+      asDocument <- jsFromJSVal @JSDocument rawDocument
+      asElement <- jsFromJSVal @JSHTMLElement rawDocument
       isJust asDocument `shouldBe` True
       isNothing asElement `shouldBe` True
 
@@ -170,8 +170,8 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       (length <$> jsGetFiles fileInput) `shouldReturn` 0
       (length <$> jsGetFiles textInput) `shouldReturn` 0
 
-      raw1 <- toJSVal ("first-file" :: ByteString)
-      raw2 <- toJSVal ("second-file" :: ByteString)
+      raw1 <- jsToJSVal ("first-file" :: ByteString)
+      raw2 <- jsToJSVal ("second-file" :: ByteString)
       f1 <- mkTestFileWithOptions raw1 "a.txt" "text/plain" 1_700_000_000_001
       f2 <- mkTestFileWithOptions raw2 "b.txt" "" 1_700_000_000_002
       setInputFiles fileInput [f1, f2]
@@ -350,13 +350,13 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
     it "round-trips JS arrays" $ do
       let values = ["a", "b", "c"] :: [Text]
-      javascriptArray <- toJSVal values
-      fromJSVal @[Text] javascriptArray `shouldReturn` Just values
+      javascriptArray <- jsToJSVal values
+      jsFromJSVal @[Text] javascriptArray `shouldReturn` Just values
 
     it "round-trips Aeson values through JS objects" $ do
       let expected = Aeson.object ["greeting" Aeson..= ("hi" :: Text)]
       rawObject <- jsAesonToJSVal expected
-      object <- fromJSVal @JSObject rawObject >>= shouldBeJust
+      object <- jsFromJSVal @JSObject rawObject >>= shouldBeJust
       jsGetObjectField @Text object "greeting" `shouldReturn` Just "hi"
       decoded <- jsValToAeson rawObject >>= shouldBeRight
       decoded `shouldBe` expected
@@ -383,13 +383,13 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     prop "round-trips Text through jsTextToJSString and jsStringToText" $
       \(text :: Text) -> jsStringToText (jsTextToJSString text) === text
     prop "round-trips JSString" $ \(text :: Text) -> ioProperty $ do
-      roundTripped <- toJSVal (jsTextToJSString text) >>= fromJSVal @JSString
+      roundTripped <- jsToJSVal (jsTextToJSString text) >>= jsFromJSVal @JSString
       pure $ fmap jsStringToText roundTripped === Just text
     prop "round-trips Bool" $ roundTripJSVal @Bool
     prop "round-trips Int" $ roundTripJSVal @Int
     prop "round-trips Int64" $ roundTripJSVal @Int64
     prop "round-trips Double" $ \(floating :: Double) -> ioProperty $ do
-      roundTripped <- toJSVal floating >>= fromJSVal
+      roundTripped <- jsToJSVal floating >>= jsFromJSVal
       pure $
         if isNaN floating
           then fmap isNaN roundTripped === Just True
@@ -404,7 +404,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     it "round-trips DOM element wrappers and rejects wrong types" $ do
       setBodyHTML "<div id='d'></div><form id='f'></form><input id='i' />"
       document <- jsDocument
-      wrongValue <- toJSVal (42 :: Int)
+      wrongValue <- jsToJSVal (42 :: Int)
       divElement <- jsGetElementById document "d" >>= shouldBeJust
       formElement <- jsGetElementById document "f" >>= shouldBeJust >>= shouldBeJust . jsCheckIfHTMLFormElement
       inputElement <- jsGetElementById document "i" >>= shouldBeJust >>= shouldBeJust . jsCheckIfHTMLInputElement
@@ -412,12 +412,12 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       shouldRoundTripWrapper formElement wrongValue
       shouldRoundTripWrapper inputElement wrongValue
       -- Also verify cross-subtype rejection
-      rawDiv <- toJSVal divElement
-      (isNothing <$> fromJSVal @JSHTMLFormElement rawDiv) `shouldReturn` True
-      (isNothing <$> fromJSVal @JSHTMLInputElement rawDiv) `shouldReturn` True
+      rawDiv <- jsToJSVal divElement
+      (isNothing <$> jsFromJSVal @JSHTMLFormElement rawDiv) `shouldReturn` True
+      (isNothing <$> jsFromJSVal @JSHTMLInputElement rawDiv) `shouldReturn` True
 
     it "round-trips JSStorage, JSCrypto, JSSubtleCrypto, JSCryptoKey, JSUint8Array, and JSReadableStream wrappers" $ do
-      wrongValue <- toJSVal (42 :: Int)
+      wrongValue <- jsToJSVal (42 :: Int)
       localStorage <- jsLocalStorage
       sessionStorage <- jsSessionStorage
       crypto <- jsCrypto
@@ -442,7 +442,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       jsHTMLElementAddEventListener button "click" listener
       _ <- dispatchEventById "btn" "click"
       event <- takeMVar capturedEvent
-      wrongValue <- toJSVal (42 :: Int)
+      wrongValue <- jsToJSVal (42 :: Int)
       shouldRoundTripWrapper event wrongValue
       jsHTMLElementRemoveEventListener button "click" listener
       jsFreeEventListener listener
@@ -450,10 +450,10 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     it "round-trips JSFile wrapper, reads metadata, and streams its contents via jsFileStream" $ do
       let content = "hello file stream" :: ByteString
           expectedLastModified = 1_734_864_573_123 :: Int64
-      rawBytes <- toJSVal content
+      rawBytes <- jsToJSVal content
       rawFile <- mkTestFileWithOptions rawBytes "report.json" "application/json" expectedLastModified
-      file <- fromJSVal @JSFile rawFile >>= shouldBeJust
-      wrongValue <- toJSVal (42 :: Int)
+      file <- jsFromJSVal @JSFile rawFile >>= shouldBeJust
+      wrongValue <- jsToJSVal (42 :: Int)
       shouldRoundTripWrapper file wrongValue
       jsFileName file `shouldReturn` "report.json"
       jsFileType file `shouldReturn` "application/json"
@@ -566,7 +566,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
     it "round-trips JSResponse wrapper and rejects wrong types" $ do
       response <- jsFetch "/api/text" jsDefaultFetchOptions >>= shouldBeRight
-      wrongValue <- toJSVal (42 :: Int)
+      wrongValue <- jsToJSVal (42 :: Int)
       shouldRoundTripWrapper response wrongValue
 
   leakSpec
@@ -586,23 +586,23 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
 roundTripJSVal ::
   forall a.
-  (ToJSVal a, FromJSVal a, Eq a, Show a) =>
+  (JSMarshal a, Eq a, Show a) =>
   a ->
   Property
 roundTripJSVal value = ioProperty $ do
-  roundTripped <- toJSVal value >>= fromJSVal
+  roundTripped <- jsToJSVal value >>= jsFromJSVal
   pure $ roundTripped === Just value
 
 shouldRoundTripWrapper ::
   forall a.
-  (ToJSVal a, FromJSVal a) =>
+  (JSMarshal a) =>
   a ->
   JSVal ->
   IO ()
 shouldRoundTripWrapper value wrongValue = do
-  rawValue <- toJSVal value
-  matched <- fromJSVal @a rawValue
-  mismatched <- fromJSVal @a wrongValue
+  rawValue <- jsToJSVal value
+  matched <- jsFromJSVal @a rawValue
+  mismatched <- jsFromJSVal @a wrongValue
   isJust matched `shouldBe` True
   isNothing mismatched `shouldBe` True
 

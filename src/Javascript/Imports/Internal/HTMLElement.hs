@@ -14,30 +14,27 @@ where
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (jsCallFunction_)
+import Javascript.Imports.Internal.DSL (jsCallFunction, jsCallFunction_)
 import Javascript.Imports.Internal.EventListener
 import Javascript.Imports.Internal.HTMLCollection (JSHTMLCollection (..))
 import Javascript.Imports.Internal.Object
-import Miso.DSL (FromJSVal (..), ToJSVal (..))
-import Miso.FFI qualified as FFI
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
 import Prelude
 
 newtype JSHTMLElement = JSHTMLElement {jsHTMLElementToObject :: JSObject}
-  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof HTMLElement"
   jsIsHTMLElement :: JSVal -> Bool
 
-instance FromJSVal JSHTMLElement where
-  fromJSVal value =
-    pure $
-      if jsIsHTMLElement value
-        then Just $ JSHTMLElement $ JSObject value
-        else Nothing
+instance JSMarshal JSHTMLElement where
+  jsToJSVal (JSHTMLElement obj) = jsToJSVal obj
+  jsFromJSVal value
+    | jsIsHTMLElement value = Just . JSHTMLElement . JSObject <$> jsCloneJSVal value
+    | otherwise = pure Nothing
 
 jsGetElementsByClassName :: JSHTMLElement -> JSString -> IO JSHTMLCollection
 jsGetElementsByClassName (JSHTMLElement (JSObject element)) className =
-  JSHTMLCollection . JSObject <$> FFI.callFunction element "getElementsByClassName" [jsUnwrapJSString className]
+  JSHTMLCollection . JSObject <$> jsCallFunction element "getElementsByClassName" [className]
 
 jsHTMLElementAddEventListener :: JSHTMLElement -> JSString -> JSEventListener -> IO ()
 jsHTMLElementAddEventListener (JSHTMLElement (JSObject element)) eventName listener =
@@ -50,7 +47,7 @@ jsHTMLElementRemoveEventListener (JSHTMLElement (JSObject element)) eventName li
 -- Returns a String or null
 jsGetHTMLElementAttribute :: JSHTMLElement -> JSString -> IO JSVal
 jsGetHTMLElementAttribute (JSHTMLElement (JSObject element)) attributeName =
-  FFI.callFunction element "getAttribute" [jsUnwrapJSString attributeName]
+  jsCallFunction element "getAttribute" [attributeName]
 
 jsSetHTMLElementAttribute :: JSHTMLElement -> JSString -> JSString -> IO ()
 jsSetHTMLElementAttribute (JSHTMLElement (JSObject element)) attributeName value =

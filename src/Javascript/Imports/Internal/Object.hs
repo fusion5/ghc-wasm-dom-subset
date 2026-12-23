@@ -12,29 +12,36 @@ where
 
 import Data.Text (Text)
 import GHC.Wasm
-import Miso.DSL (FromJSVal (..), ToJSVal (..))
-import Miso.DSL qualified as DSL
-import Miso.FFI qualified as FFI
-import Miso.String qualified as MS
+import Javascript.Imports.Internal.DSL
+  ( jsCreateObject,
+    jsGetProperty,
+    jsSetProperty,
+    jsWithGetProperty,
+  )
+import Javascript.Imports.Internal.Primitives
+  ( JSMarshal (..),
+    jsCloneJSVal,
+    jsIsUndefined,
+  )
 import Prelude
 
 -- A value that satisfies jsIsObject
 newtype JSObject = JSObject JSVal
 
-instance ToJSVal JSObject where
-  toJSVal (JSObject value) = pure value
-
-instance FromJSVal JSObject where
-  fromJSVal = pure . jsCheckIfObject
+instance JSMarshal JSObject where
+  jsToJSVal (JSObject value) = jsCloneJSVal value
+  jsFromJSVal value
+    | jsIsObject value = Just . JSObject <$> jsCloneJSVal value
+    | otherwise = pure Nothing
 
 jsGetField :: JSObject -> Text -> IO JSVal
-jsGetField (JSObject object) field = FFI.getProperty object (MS.ms field)
+jsGetField (JSObject object) = jsGetProperty object
 
 jsSetField :: JSObject -> Text -> JSVal -> IO ()
-jsSetField (JSObject object) field value = DSL.setField object (MS.ms field) value
+jsSetField (JSObject object) = jsSetProperty object
 
 jsEmptyObject :: IO JSObject
-jsEmptyObject = JSObject . DSL.unObject <$> DSL.create
+jsEmptyObject = JSObject <$> jsCreateObject
 
 foreign import javascript unsafe "$1 !== null && (typeof $1 === 'object')"
   jsIsObject :: JSVal -> Bool
@@ -42,22 +49,19 @@ foreign import javascript unsafe "$1 !== null && (typeof $1 === 'object')"
 jsGetMaybeField :: JSObject -> Text -> IO (Maybe JSVal)
 jsGetMaybeField object field = do
   value <- jsGetField object field
-  undefinedValue <- DSL.isUndefined value
-  if undefinedValue
-    then pure Nothing
+  if jsIsUndefined value
+    then freeJSVal value >> pure Nothing
     else pure $ Just value
 
-jsGetObjectField :: (FromJSVal a) => JSObject -> Text -> IO (Maybe a)
-jsGetObjectField object fieldName = do
-  maybeValue <- jsGetMaybeField object fieldName
-  case maybeValue of
-    Nothing -> pure Nothing
-    Just value -> fromJSVal value
+jsGetObjectField :: (JSMarshal a) => JSObject -> Text -> IO (Maybe a)
+jsGetObjectField (JSObject object) fieldName =
+  jsWithGetProperty object fieldName $ \value ->
+    if jsIsUndefined value
+      then pure Nothing
+      else jsFromJSVal value
 
-jsSetObjectField :: (ToJSVal a) => JSObject -> Text -> a -> IO ()
-jsSetObjectField object fieldName value = do
-  javascriptValue <- toJSVal value
-  jsSetField object fieldName javascriptValue
+jsSetObjectField :: (JSMarshal a) => JSObject -> Text -> a -> IO ()
+jsSetObjectField (JSObject object) = jsSetProperty object
 
 jsCheckIfObject :: JSVal -> Maybe JSObject
 jsCheckIfObject javascriptValue =

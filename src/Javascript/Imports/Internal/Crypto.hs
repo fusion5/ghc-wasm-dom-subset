@@ -30,6 +30,8 @@ import Foreign.Ptr (Ptr)
 import GHC.Wasm
 import Javascript.Imports.Internal.DSL
   ( jsAwaitStrict,
+    jsGetProperty,
+    jsGlobal,
     jsSetProperty,
     jsWithAwait,
     jsWithCallFunction,
@@ -45,50 +47,41 @@ import Javascript.Imports.Internal.Uint8Array
     jsByteArrayToJSUint8Array,
     jsUint8ArrayToByteArray,
   )
-import Miso.DSL (FromJSVal (..), ToJSVal (..))
-import Miso.DSL qualified as DSL
-import Miso.FFI qualified as FFI
-import Miso.String qualified as MS
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
 import Prelude
 
 newtype JSCrypto = JSCrypto {jsCryptoToObject :: JSObject}
-  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof Crypto"
   jsIsCrypto :: JSVal -> Bool
 
-instance FromJSVal JSCrypto where
-  fromJSVal value =
-    pure $
-      if jsIsCrypto value
-        then Just $ JSCrypto $ JSObject value
-        else Nothing
+instance JSMarshal JSCrypto where
+  jsToJSVal (JSCrypto obj) = jsToJSVal obj
+  jsFromJSVal value
+    | jsIsCrypto value = Just . JSCrypto . JSObject <$> jsCloneJSVal value
+    | otherwise = pure Nothing
 
 newtype JSSubtleCrypto = JSSubtleCrypto {jsSubtleCryptoToObject :: JSObject}
-  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof SubtleCrypto"
   jsIsSubtleCrypto :: JSVal -> Bool
 
-instance FromJSVal JSSubtleCrypto where
-  fromJSVal value =
-    pure $
-      if jsIsSubtleCrypto value
-        then Just $ JSSubtleCrypto $ JSObject value
-        else Nothing
+instance JSMarshal JSSubtleCrypto where
+  jsToJSVal (JSSubtleCrypto obj) = jsToJSVal obj
+  jsFromJSVal value
+    | jsIsSubtleCrypto value = Just . JSSubtleCrypto . JSObject <$> jsCloneJSVal value
+    | otherwise = pure Nothing
 
 newtype JSCryptoKey = JSCryptoKey {jsCryptoKeyToObject :: JSObject}
-  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof CryptoKey"
   jsIsCryptoKey :: JSVal -> Bool
 
-instance FromJSVal JSCryptoKey where
-  fromJSVal value =
-    pure $
-      if jsIsCryptoKey value
-        then Just $ JSCryptoKey $ JSObject value
-        else Nothing
+instance JSMarshal JSCryptoKey where
+  jsToJSVal (JSCryptoKey obj) = jsToJSVal obj
+  jsFromJSVal value
+    | jsIsCryptoKey value = Just . JSCryptoKey . JSObject <$> jsCloneJSVal value
+    | otherwise = pure Nothing
 
 data JSCryptoHash
   = JSSHA1
@@ -146,11 +139,11 @@ data JSDerivedKeyAlgorithm
   deriving (Show, Eq)
 
 jsCrypto :: IO JSCrypto
-jsCrypto = JSCrypto . JSObject <$> DSL.jsg "crypto"
+jsCrypto = JSCrypto . JSObject <$> jsGlobal "crypto"
 
 jsCryptoSubtle :: JSCrypto -> IO JSSubtleCrypto
 jsCryptoSubtle (JSCrypto (JSObject crypto)) =
-  JSSubtleCrypto . JSObject <$> FFI.getProperty crypto "subtle"
+  JSSubtleCrypto . JSObject <$> jsGetProperty crypto "subtle"
 
 foreign import javascript unsafe "($1).getRandomValues(new Uint8Array(__exports.memory.buffer, $2, $3))"
   jsCryptoGetRandomValues :: JSCrypto -> Ptr Word8 -> IOSize -> IO ()
@@ -165,7 +158,7 @@ jsGetRandomBytes crypto size =
 
 jsRandomUUID :: JSCrypto -> IO Text
 jsRandomUUID (JSCrypto (JSObject crypto)) =
-  jsWithCallFunction crypto "randomUUID" () (fromJSValUnchecked >=> evaluate)
+  jsWithCallFunction crypto "randomUUID" () (jsFromJSValUnchecked >=> evaluate)
 
 jsSubtleDigest ::
   (BA.ByteArrayAccess input, BA.ByteArray out) =>
@@ -232,16 +225,16 @@ jsSubtleExportKeyRaw (JSSubtleCrypto (JSObject rawSubtle)) (JSCryptoKey (JSObjec
 
 -- Internal marshaling helpers
 
-rawFormat :: MS.MisoString
+rawFormat :: Text
 rawFormat = "raw"
 
-cryptoHashName :: JSCryptoHash -> MS.MisoString
+cryptoHashName :: JSCryptoHash -> Text
 cryptoHashName JSSHA1 = "SHA-1"
 cryptoHashName JSSHA256 = "SHA-256"
 cryptoHashName JSSHA384 = "SHA-384"
 cryptoHashName JSSHA512 = "SHA-512"
 
-keyUsageName :: JSKeyUsage -> MS.MisoString
+keyUsageName :: JSKeyUsage -> Text
 keyUsageName JSKeyEncrypt = "encrypt"
 keyUsageName JSKeyDecrypt = "decrypt"
 keyUsageName JSKeySign = "sign"
@@ -253,7 +246,9 @@ keyUsageName JSKeyUnwrapKey = "unwrapKey"
 
 withByteArrayJSVal :: (BA.ByteArrayAccess bytes) => bytes -> (JSVal -> IO a) -> IO a
 withByteArrayJSVal bytes =
-  jsWithJSVal (jsByteArrayToJSUint8Array bytes >>= toJSVal)
+  jsWithJSVal (unwrap <$> jsByteArrayToJSUint8Array bytes)
+  where
+    unwrap (JSUint8Array (JSObject raw)) = raw
 
 withKeyUsages :: [JSKeyUsage] -> (JSVal -> IO a) -> IO a
 withKeyUsages usages =
@@ -272,7 +267,7 @@ withImportKeyAlgorithm JSImportHKDF action =
   withNamedAlgorithm "HKDF" action
 withImportKeyAlgorithm (JSImportHMAC hashAlgo maybeLengthBits) action =
   jsWithCreate $ \obj -> do
-    jsSetProperty obj "name" ("HMAC" :: MS.MisoString)
+    jsSetProperty obj "name" ("HMAC" :: Text)
     jsSetProperty obj "hash" (cryptoHashName hashAlgo)
     forM_ maybeLengthBits (jsSetProperty obj "length")
     action obj
@@ -289,7 +284,7 @@ withDeriveAlgorithm :: (BA.ByteArrayAccess bytes) => JSDeriveAlgorithm bytes -> 
 withDeriveAlgorithm (JSDerivePBKDF2 JSPBKDF2Params {..}) action =
   withByteArrayJSVal jsPbkdf2Salt $ \rawSalt ->
     jsWithCreate $ \obj -> do
-      jsSetProperty obj "name" ("PBKDF2" :: MS.MisoString)
+      jsSetProperty obj "name" ("PBKDF2" :: Text)
       jsSetProperty obj "hash" (cryptoHashName jsPbkdf2Hash)
       jsSetProperty obj "salt" rawSalt
       jsSetProperty obj "iterations" jsPbkdf2Iterations
@@ -298,7 +293,7 @@ withDeriveAlgorithm (JSDeriveHKDF JSHKDFParams {..}) action =
   withByteArrayJSVal jsHkdfSalt $ \rawSalt ->
     withByteArrayJSVal jsHkdfInfo $ \rawInfo ->
       jsWithCreate $ \obj -> do
-        jsSetProperty obj "name" ("HKDF" :: MS.MisoString)
+        jsSetProperty obj "name" ("HKDF" :: Text)
         jsSetProperty obj "hash" (cryptoHashName jsHkdfHash)
         jsSetProperty obj "salt" rawSalt
         jsSetProperty obj "info" rawInfo
@@ -307,7 +302,7 @@ withDeriveAlgorithm (JSDeriveHKDF JSHKDFParams {..}) action =
 withDerivedKeyAlgorithm :: JSDerivedKeyAlgorithm -> (JSVal -> IO a) -> IO a
 withDerivedKeyAlgorithm (JSDerivedHMAC hashAlgo maybeLengthBits) action =
   jsWithCreate $ \obj -> do
-    jsSetProperty obj "name" ("HMAC" :: MS.MisoString)
+    jsSetProperty obj "name" ("HMAC" :: Text)
     jsSetProperty obj "hash" (cryptoHashName hashAlgo)
     forM_ maybeLengthBits (jsSetProperty obj "length")
     action obj
@@ -320,13 +315,13 @@ withDerivedKeyAlgorithm (JSDerivedAESCTR lengthBits) action =
 withDerivedKeyAlgorithm (JSDerivedAESKW lengthBits) action =
   withAesKeyAlgorithm "AES-KW" lengthBits action
 
-withNamedAlgorithm :: MS.MisoString -> (JSVal -> IO a) -> IO a
+withNamedAlgorithm :: Text -> (JSVal -> IO a) -> IO a
 withNamedAlgorithm algoName action =
   jsWithCreate $ \obj -> do
     jsSetProperty obj "name" algoName
     action obj
 
-withAesKeyAlgorithm :: MS.MisoString -> Int -> (JSVal -> IO a) -> IO a
+withAesKeyAlgorithm :: Text -> Int -> (JSVal -> IO a) -> IO a
 withAesKeyAlgorithm algoName lengthBits action =
   jsWithCreate $ \obj -> do
     jsSetProperty obj "name" algoName

@@ -11,7 +11,7 @@ import Data.IORef (IORef, atomicModifyIORef', newIORef)
 import GHC.Wasm
 import Javascript.Imports.Internal.Event (JSEvent (..))
 import Javascript.Imports.Internal.Object (JSObject (..))
-import Miso.DSL qualified as DSL
+import Javascript.Imports.Internal.DSL qualified as DSL
 import Prelude
 
 data JSEventListener = JSEventListener
@@ -27,7 +27,7 @@ foreign import javascript unsafe "(event) => { event.preventDefault(); ($1)(even
 -- release its JSFFI callback.
 jsMkEventListener :: (JSEvent -> IO ()) -> IO JSEventListener
 jsMkEventListener handler = do
-  rawWrapper <- DSL.asyncCallback1 (handler . JSEvent . JSObject)
+  rawWrapper <- DSL.jsAsyncCallback1 (handler . JSEvent . JSObject)
   releaseRef <- newIORef (Just [rawWrapper])
   pure
     JSEventListener
@@ -40,7 +40,7 @@ jsMkEventListener handler = do
 -- form @submit@ handlers that need both @preventDefault()@ and async @fetch()@.
 jsMkPreventDefaultEventListener :: (JSEvent -> IO ()) -> IO JSEventListener
 jsMkPreventDefaultEventListener handler = do
-  rawWrapper <- DSL.asyncCallback1 (handler . JSEvent . JSObject)
+  rawWrapper <- DSL.jsAsyncCallback1 (handler . JSEvent . JSObject)
   wrappedCallback <- jsWrapPreventDefault rawWrapper
   releaseRef <- newIORef (Just [wrappedCallback, rawWrapper])
   pure

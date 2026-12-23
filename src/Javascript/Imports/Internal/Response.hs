@@ -34,7 +34,6 @@ import Javascript.Imports.Internal.DSL
     jsWithCreate,
     jsWithGetProperty,
     jsWithGlobal,
-    jsWithJSVal,
     jsWithNew,
   )
 import Javascript.Imports.Internal.JSON (jsJSONStringToAeson)
@@ -42,12 +41,9 @@ import Javascript.Imports.Internal.Object (JSObject (..))
 import Javascript.Imports.Internal.ReadableStream (JSReadableStream)
 import Javascript.Imports.Internal.Uint8Array
   ( JSUint8Array (..),
-    jsByteArrayToJSUint8Array,
     jsUint8ArrayToByteArray,
   )
-import Miso.DSL (FromJSVal (..), ToJSVal (..))
-import Miso.FFI qualified as FFI
-import Miso.String qualified as MS
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
 import Prelude
 
 newtype JSFetchError = JSFetchError Text
@@ -74,39 +70,35 @@ jsDefaultFetchOptions =
     }
 
 newtype JSResponse = JSResponse {jsResponseToObject :: JSObject}
-  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof Response"
   jsIsResponse :: JSVal -> Bool
 
-instance FromJSVal JSResponse where
-  fromJSVal value =
-    pure $
-      if jsIsResponse value
-        then Just $ JSResponse $ JSObject value
-        else Nothing
+instance JSMarshal JSResponse where
+  jsToJSVal (JSResponse obj) = jsToJSVal obj
+  jsFromJSVal value
+    | jsIsResponse value = Just . JSResponse . JSObject <$> jsCloneJSVal value
+    | otherwise = pure Nothing
 
 populateFetchInit :: JSFetchOptions -> JSVal -> IO ()
 populateFetchInit options initObj = do
-  jsSetProperty initObj "method" (MS.ms (jsFetchMethod options))
+  jsSetProperty initObj "method" (jsFetchMethod options)
   unless (null (jsFetchHeaders options)) $
     jsWithCreate $ \headersObj -> do
       forM_ (jsFetchHeaders options) $ \(key, value) ->
-        jsSetProperty headersObj key (MS.ms value)
+        jsSetProperty headersObj key value
       jsSetProperty initObj "headers" headersObj
   setFetchBody initObj (jsFetchBody options)
 
 setFetchBody :: JSVal -> Maybe JSFetchBody -> IO ()
 setFetchBody _ Nothing = pure ()
 setFetchBody initObj (Just (JSBodyText text)) =
-  jsSetProperty initObj "body" (MS.ms text)
+  jsSetProperty initObj "body" text
 setFetchBody initObj (Just (JSBodyBytes bytes)) =
-  jsWithJSVal (jsByteArrayToJSUint8Array bytes >>= toJSVal) $ \rawBytes ->
-    jsSetProperty initObj "body" rawBytes
+  jsSetProperty initObj "body" bytes
 setFetchBody initObj (Just (JSBodyStream stream)) = do
-  rawStream <- toJSVal stream
-  jsSetProperty initObj "body" rawStream
-  jsSetProperty initObj "duplex" ("half" :: MS.MisoString)
+  jsSetProperty initObj "body" stream
+  jsSetProperty initObj "duplex" ("half" :: Text)
 setFetchBody initObj (Just (JSBodyJSVal value)) =
   jsSetProperty initObj "body" value
 
@@ -115,39 +107,39 @@ jsFetch url options = do
   result <- try @JSException $
     jsWithCreate $ \initObj -> do
       populateFetchInit options initObj
-      jsWithCallGlobal "fetch" (MS.ms url, initObj) $ \promise ->
+      jsWithCallGlobal "fetch" (url, initObj) $ \promise ->
         JSResponse . JSObject <$> jsAwaitStrict promise
   pure $ first (JSFetchError . T.pack . show) result
 
 jsResponseStatus :: JSResponse -> IO Int
 jsResponseStatus (JSResponse (JSObject rawResponse)) =
-  jsWithGetProperty rawResponse "status" fromJSValUnchecked
+  jsWithGetProperty rawResponse "status" jsFromJSValUnchecked
 
 jsResponseOk :: JSResponse -> IO Bool
 jsResponseOk (JSResponse (JSObject rawResponse)) =
-  jsWithGetProperty rawResponse "ok" fromJSValUnchecked
+  jsWithGetProperty rawResponse "ok" jsFromJSValUnchecked
 
 jsResponseStatusText :: JSResponse -> IO Text
 jsResponseStatusText (JSResponse (JSObject rawResponse)) =
-  FFI.getProperty rawResponse "statusText" >>= fromJSValUnchecked
+  jsWithGetProperty rawResponse "statusText" jsFromJSValUnchecked
 
 jsResponseUrl :: JSResponse -> IO Text
 jsResponseUrl (JSResponse (JSObject rawResponse)) =
-  FFI.getProperty rawResponse "url" >>= fromJSValUnchecked
+  jsWithGetProperty rawResponse "url" jsFromJSValUnchecked
 
 jsResponseGetHeader :: JSResponse -> Text -> IO (Maybe Text)
 jsResponseGetHeader (JSResponse (JSObject rawResponse)) headerName =
   jsWithGetProperty rawResponse "headers" $ \headers ->
-    FFI.callFunction headers "get" [MS.ms headerName] >>= fromJSVal
+    jsWithCallFunction headers "get" [headerName] jsFromJSValUnchecked
 
 jsResponseBody :: JSResponse -> IO (Maybe JSReadableStream)
 jsResponseBody (JSResponse (JSObject rawResponse)) =
-  FFI.getProperty rawResponse "body" >>= fromJSVal
+  jsWithGetProperty rawResponse "body" jsFromJSVal
 
 jsResponseText :: JSResponse -> IO Text
 jsResponseText (JSResponse (JSObject rawResponse)) =
   jsWithCallFunction rawResponse "text" () $ \promise ->
-    jsAwaitStrict promise >>= fromJSValUnchecked
+    jsWithAwait promise jsFromJSValUnchecked
 
 jsResponseBytes :: JSResponse -> IO ByteString
 jsResponseBytes (JSResponse (JSObject rawResponse)) =

@@ -2,8 +2,6 @@ module Javascript.Imports.Internal
   ( jsConsoleLog,
     jsLog,
     jsAwait,
-    DSL.ToJSVal (..),
-    DSL.FromJSVal (..),
     module Exports,
   )
 where
@@ -28,8 +26,6 @@ import Javascript.Imports.Internal.Storage as Exports
 import Javascript.Imports.Internal.StreamReader as Exports
 import Javascript.Imports.Internal.StreamReaderResult as Exports
 import Javascript.Imports.Internal.Uint8Array as Exports
-import Miso.DSL qualified as DSL
-import Miso.FFI qualified as FFI
 import Prelude
 
 -- More inspiration could be taken from
@@ -38,14 +34,13 @@ import Prelude
 -- https://github.com/konn/ghc-wasm-earthly/tree/main/web-sys-hs
 -- https://github.com/konn/ghc-wasm-earthly/tree/main/ghc-wasm-jsobjects
 
-jsConsoleLog :: JSVal -> IO ()
-jsConsoleLog value = FFI.consoleLog' [value]
+foreign import javascript unsafe "console.log($1)"
+  jsConsoleLog :: JSVal -> IO ()
 
 jsLog :: JSVal -> IO ()
 jsLog value =
   jsWithGlobal "JSON" $ \json ->
-    jsWithCallFunction json "stringify" (value, DSL.jsNull, 2 :: Int) $ \formatted ->
-      FFI.consoleLog' [formatted]
+    jsWithCallFunction json "stringify" (value, Nothing :: Maybe JSVal, 2 :: Int) jsConsoleLog
 
 jsAwait :: JSVal -> IO JSVal
-jsAwait = DSL.await
+jsAwait = jsAwaitStrict

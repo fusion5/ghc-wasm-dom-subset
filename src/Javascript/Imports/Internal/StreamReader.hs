@@ -8,11 +8,9 @@ where
 import Javascript.Imports.Internal.DSL (jsAwaitStrict, jsCallFunction_, jsWithCallFunction)
 import Javascript.Imports.Internal.Object (JSObject (..))
 import Javascript.Imports.Internal.StreamReaderResult
-import Miso.DSL (ToJSVal (..))
 import Prelude
 
 newtype JSStreamReader = JSStreamReader {jsStreamReaderToObject :: JSObject}
-  deriving (ToJSVal)
 
 -- https://developer.mozilla.org/en-US/docs/Web/API/ReadableStreamDefaultReader
 jsReaderRead :: JSStreamReader -> IO JSStreamReaderResult

@@ -6,22 +6,22 @@ where
 
 import GHC.Wasm
 import Javascript.Imports.Internal.Object (JSObject (..))
-import Miso.DSL (FromJSVal (..), ToJSVal (..))
-import Miso.FFI qualified as FFI
+import Javascript.Imports.Internal.Primitives (JSMarshal (..), jsCloneJSVal)
 import Prelude
 
 newtype JSEvent = JSEvent {jsEventToObject :: JSObject}
-  deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof Event"
   jsIsEvent :: JSVal -> Bool
 
-instance FromJSVal JSEvent where
-  fromJSVal value =
-    pure $
-      if jsIsEvent value
-        then Just $ JSEvent $ JSObject value
-        else Nothing
+instance JSMarshal JSEvent where
+  jsToJSVal (JSEvent obj) = jsToJSVal obj
+  jsFromJSVal value
+    | jsIsEvent value = Just . JSEvent . JSObject <$> jsCloneJSVal value
+    | otherwise = pure Nothing
+
+foreign import javascript unsafe "$1.preventDefault()"
+  jsPreventDefaultFFI :: JSVal -> IO ()
 
 jsEventPreventDefault :: JSEvent -> IO ()
-jsEventPreventDefault (JSEvent (JSObject event)) = FFI.eventPreventDefault event
+jsEventPreventDefault (JSEvent (JSObject event)) = jsPreventDefaultFFI event
