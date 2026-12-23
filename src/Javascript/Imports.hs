@@ -129,12 +129,11 @@ module Javascript.Imports
     jsSubtleExportKeyRaw,
 
     -- * JSON / Aeson
-    jsDecodeJSString,
-    jsEncodeJSString,
+    jsAesonToJSONString,
+    jsJSONStringToAeson,
     jsJSONParse,
     jsJSONStringify,
-    jsAesonToJSValIO,
-    jsAesonToJSValString,
+    jsAesonToJSVal,
     jsValToAeson,
 
     -- * Runtime & JSVal lifecycle helpers
@@ -158,7 +157,6 @@ module Javascript.Imports
   )
 where
 
-import Data.Aeson qualified as Aeson
 import Data.ByteArray.Encoding qualified as BAE
 import Data.ByteString (ByteString)
 import Data.Maybe (catMaybes)
@@ -213,11 +211,3 @@ jsSetBoolAttributeString element attributeName truth =
   where
     boolToJSString True = "true"
     boolToJSString False = "false"
-
--- Parses the Aeson value into a JavaScript value via JSON.parse.
-jsAesonToJSValIO :: (Aeson.ToJSON a) => a -> IO JSVal
-jsAesonToJSValIO value = jsEncodeJSString value >>= jsJSONParse
-
--- Encodes the Aeson value as a JSON-formatted JavaScript string.
-jsAesonToJSValString :: (Aeson.ToJSON a) => a -> IO JSVal
-jsAesonToJSValString value = jsUnwrapJSString <$> jsEncodeJSString value

@@ -37,7 +37,7 @@ import Javascript.Imports.Internal.DSL
     jsWithJSVal,
     jsWithNew,
   )
-import Javascript.Imports.Internal.JSON (jsDecodeJSString)
+import Javascript.Imports.Internal.JSON (jsJSONStringToAeson)
 import Javascript.Imports.Internal.Object (JSObject (..))
 import Javascript.Imports.Internal.ReadableStream (JSReadableStream)
 import Javascript.Imports.Internal.Uint8Array
@@ -160,4 +160,4 @@ jsResponseBytes (JSResponse (JSObject rawResponse)) =
 jsResponseAeson :: (Aeson.FromJSON a) => JSResponse -> IO (Either Text a)
 jsResponseAeson (JSResponse (JSObject rawResponse)) =
   jsWithCallFunction rawResponse "text" () $ \promise ->
-    jsWithAwait promise (jsDecodeJSString . JSString)
+    jsWithAwait promise (jsJSONStringToAeson . JSString)

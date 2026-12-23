@@ -355,7 +355,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
     it "round-trips Aeson values through JS objects" $ do
       let expected = Aeson.object ["greeting" Aeson..= ("hi" :: Text)]
-      rawObject <- jsAesonToJSValIO expected
+      rawObject <- jsAesonToJSVal expected
       object <- fromJSVal @JSObject rawObject >>= shouldBeJust
       jsGetObjectField @Text object "greeting" `shouldReturn` Just "hi"
       decoded <- jsValToAeson rawObject >>= shouldBeRight
@@ -575,11 +575,14 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     prop "round-trips Int values" $ roundTripJSON @Int
     prop "round-trips Text values" $ roundTripJSON @Text
     prop "round-trips structured JSON payloads" $ roundTripJSON @TestPayload
-    prop "round-trips structured JSON payloads through jsAesonToJSValIO and jsValToAeson" $
+    prop "round-trips structured JSON payloads through jsAesonToJSVal and jsValToAeson" $
       \(payload :: TestPayload) -> ioProperty $ do
-        javascriptValue <- jsAesonToJSValIO payload
+        javascriptValue <- jsAesonToJSVal payload
         decoded <- jsValToAeson @TestPayload javascriptValue
         pure $ decoded === Right payload
+    it "returns Left when jsValToAeson is given undefined" $ do
+      result <- jsWithGlobal "undefined" (jsValToAeson @TestPayload)
+      void $ shouldBeLeft result
 
 roundTripJSVal ::
   forall a.
@@ -609,8 +612,8 @@ roundTripJSON ::
   a ->
   Property
 roundTripJSON value = ioProperty $ do
-  encoded <- jsEncodeJSString value
-  decoded <- jsDecodeJSString encoded
+  encoded <- jsAesonToJSONString value
+  decoded <- jsJSONStringToAeson encoded
   pure $ decoded === Right value
 
 data TestPayload = TestPayload

@@ -1,8 +1,9 @@
 module Javascript.Imports.Internal.JSON
-  ( jsDecodeJSString,
-    jsEncodeJSString,
+  ( jsAesonToJSONString,
+    jsJSONStringToAeson,
     jsJSONParse,
     jsJSONStringify,
+    jsAesonToJSVal,
     jsValToAeson,
   )
 where
@@ -19,8 +20,9 @@ import Data.Word (Word8)
 import Foreign.C.Types (CChar)
 import Foreign.Ptr (Ptr)
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (jsWithGetProperty, jsWithGlobal)
+import Javascript.Imports.Internal.DSL (jsWithGetProperty, jsWithGlobal, jsWithJSVal)
 import Miso.DSL (FromJSVal (..))
+import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Prelude
 
@@ -34,11 +36,13 @@ jsStringUtf16Length :: JSString -> IO Int
 jsStringUtf16Length javascriptString =
   jsWithGetProperty (jsUnwrapJSString javascriptString) "length" fromJSValUnchecked
 
+-- | Parses a JSON-formatted 'JSString' into a live JavaScript value via @JSON.parse@.
 jsJSONParse :: JSString -> IO JSVal
 jsJSONParse javascriptString =
   jsWithGlobal "JSON" $ \json ->
     FFI.callFunction json "parse" [jsUnwrapJSString javascriptString]
 
+-- | Serializes a live JavaScript value into a JSON-formatted 'JSString' via @JSON.stringify@.
 jsJSONStringify :: JSVal -> IO JSString
 jsJSONStringify value =
   jsWithGlobal "JSON" $ \json ->
@@ -56,15 +60,32 @@ utf8ByteStringToJSString bytes =
   BSU.unsafeUseAsCStringLen bytes $ \(bufferPointer, byteLength) ->
     jsDecodeUtf8 bufferPointer byteLength
 
-jsDecodeJSString :: (Aeson.FromJSON a) => JSString -> IO (Either Text a)
-jsDecodeJSString javascriptString = do
+-- | Decodes a JSON-formatted 'JSString' (e.g. from @response.text()@ or @localStorage@)
+-- directly into a Haskell value using Aeson, without calling @JSON.parse@ in JavaScript.
+jsJSONStringToAeson :: (Aeson.FromJSON a) => JSString -> IO (Either Text a)
+jsJSONStringToAeson javascriptString = do
   bytes <- jsStringToUtf8ByteString javascriptString
   pure $ first T.pack $ Aeson.eitherDecodeStrict' bytes
 
-jsEncodeJSString :: (Aeson.ToJSON a) => a -> IO JSString
-jsEncodeJSString value =
+-- | Encodes a Haskell value as a JSON-formatted 'JSString' using Aeson, without
+-- calling @JSON.parse@ in JavaScript.
+jsAesonToJSONString :: (Aeson.ToJSON a) => a -> IO JSString
+jsAesonToJSONString value =
   utf8ByteStringToJSString $ BSL.toStrict $ Aeson.encode value
 
+-- | Converts a Haskell value into a live JavaScript value by encoding it with
+-- 'jsAesonToJSONString' and parsing it in JavaScript via 'jsJSONParse'.
+jsAesonToJSVal :: (Aeson.ToJSON a) => a -> IO JSVal
+jsAesonToJSVal value =
+  jsWithJSVal (jsUnwrapJSString <$> jsAesonToJSONString value) $ \rawJsonString ->
+    jsJSONParse (JSString rawJsonString)
+
+-- | Converts a live JavaScript value (such as a JS object or array) into a Haskell
+-- value by serializing it via 'jsJSONStringify' and decoding with 'jsJSONStringToAeson'.
 jsValToAeson :: (Aeson.FromJSON a) => JSVal -> IO (Either Text a)
 jsValToAeson javascriptValue =
-  jsJSONStringify javascriptValue >>= jsDecodeJSString
+  jsWithJSVal (jsUnwrapJSString <$> jsJSONStringify javascriptValue) $ \rawJsonString -> do
+    isUndef <- DSL.isUndefined rawJsonString
+    if isUndef
+      then pure $ Left "JSON.stringify returned undefined"
+      else jsJSONStringToAeson (JSString rawJsonString)
