@@ -1,27 +1,27 @@
 module Javascript.Imports.Internal.Event
-  ( Event (..),
+  ( JSEvent (..),
     jsEventPreventDefault,
   )
 where
 
 import GHC.Wasm
-import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.Object (JSObject (..))
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.FFI qualified as FFI
 import Prelude
 
-newtype Event = Event {eventToObject :: Object}
+newtype JSEvent = JSEvent {jsEventToObject :: JSObject}
   deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof Event"
   jsIsEvent :: JSVal -> Bool
 
-instance FromJSVal Event where
+instance FromJSVal JSEvent where
   fromJSVal value =
     pure $
       if jsIsEvent value
-        then Just $ Event $ Object value
+        then Just $ JSEvent $ JSObject value
         else Nothing
 
-jsEventPreventDefault :: Event -> IO ()
-jsEventPreventDefault (Event (Object event)) = FFI.eventPreventDefault event
+jsEventPreventDefault :: JSEvent -> IO ()
+jsEventPreventDefault (JSEvent (JSObject event)) = FFI.eventPreventDefault event

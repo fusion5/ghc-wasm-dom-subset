@@ -1,18 +1,18 @@
 module Javascript.Imports.Internal.Crypto
-  ( Crypto (..),
-    SubtleCrypto (..),
-    CryptoKey (..),
-    CryptoHash (..),
-    KeyUsage (..),
-    ImportKeyAlgorithm (..),
-    PBKDF2Params (..),
-    HKDFParams (..),
-    DeriveAlgorithm (..),
-    DerivedKeyAlgorithm (..),
+  ( JSCrypto (..),
+    JSSubtleCrypto (..),
+    JSCryptoKey (..),
+    JSCryptoHash (..),
+    JSKeyUsage (..),
+    JSImportKeyAlgorithm (..),
+    JSPBKDF2Params (..),
+    JSHKDFParams (..),
+    JSDeriveAlgorithm (..),
+    JSDerivedKeyAlgorithm (..),
     jsCrypto,
     jsCryptoSubtle,
-    getRandomBytes,
-    randomUUID,
+    jsGetRandomBytes,
+    jsRandomUUID,
     jsSubtleDigest,
     jsSubtleImportKeyRaw,
     jsSubtleDeriveKey,
@@ -29,20 +29,20 @@ import Data.Word (Word16, Word8)
 import Foreign.Ptr (Ptr)
 import GHC.Wasm
 import Javascript.Imports.Internal.DSL
-  ( awaitStrict,
+  ( jsAwaitStrict,
     jsSetProperty,
-    withAwait,
-    withCallFunction,
-    withCreate,
-    withGlobal,
-    withJSVal,
-    withNew,
-    withToJSVal,
+    jsWithAwait,
+    jsWithCallFunction,
+    jsWithCreate,
+    jsWithGlobal,
+    jsWithJSVal,
+    jsWithNew,
+    jsWithToJSVal,
   )
-import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.Object (JSObject (..))
 import Javascript.Imports.Internal.Uint8Array
   ( JSUint8Array (..),
-    byteArrayToJSUint8Array,
+    jsByteArrayToJSUint8Array,
     jsUint8ArrayToByteArray,
   )
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
@@ -51,284 +51,284 @@ import Miso.FFI qualified as FFI
 import Miso.String qualified as MS
 import Prelude
 
-newtype Crypto = Crypto {cryptoToObject :: Object}
+newtype JSCrypto = JSCrypto {jsCryptoToObject :: JSObject}
   deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof Crypto"
   jsIsCrypto :: JSVal -> Bool
 
-instance FromJSVal Crypto where
+instance FromJSVal JSCrypto where
   fromJSVal value =
     pure $
       if jsIsCrypto value
-        then Just $ Crypto $ Object value
+        then Just $ JSCrypto $ JSObject value
         else Nothing
 
-newtype SubtleCrypto = SubtleCrypto {subtleCryptoToObject :: Object}
+newtype JSSubtleCrypto = JSSubtleCrypto {jsSubtleCryptoToObject :: JSObject}
   deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof SubtleCrypto"
   jsIsSubtleCrypto :: JSVal -> Bool
 
-instance FromJSVal SubtleCrypto where
+instance FromJSVal JSSubtleCrypto where
   fromJSVal value =
     pure $
       if jsIsSubtleCrypto value
-        then Just $ SubtleCrypto $ Object value
+        then Just $ JSSubtleCrypto $ JSObject value
         else Nothing
 
-newtype CryptoKey = CryptoKey {cryptoKeyToObject :: Object}
+newtype JSCryptoKey = JSCryptoKey {jsCryptoKeyToObject :: JSObject}
   deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof CryptoKey"
   jsIsCryptoKey :: JSVal -> Bool
 
-instance FromJSVal CryptoKey where
+instance FromJSVal JSCryptoKey where
   fromJSVal value =
     pure $
       if jsIsCryptoKey value
-        then Just $ CryptoKey $ Object value
+        then Just $ JSCryptoKey $ JSObject value
         else Nothing
 
-data CryptoHash
-  = SHA1
-  | SHA256
-  | SHA384
-  | SHA512
+data JSCryptoHash
+  = JSSHA1
+  | JSSHA256
+  | JSSHA384
+  | JSSHA512
   deriving (Show, Eq)
 
-data KeyUsage
-  = KeyEncrypt
-  | KeyDecrypt
-  | KeySign
-  | KeyVerify
-  | KeyDeriveKey
-  | KeyDeriveBits
-  | KeyWrapKey
-  | KeyUnwrapKey
+data JSKeyUsage
+  = JSKeyEncrypt
+  | JSKeyDecrypt
+  | JSKeySign
+  | JSKeyVerify
+  | JSKeyDeriveKey
+  | JSKeyDeriveBits
+  | JSKeyWrapKey
+  | JSKeyUnwrapKey
   deriving (Show, Eq)
 
-data ImportKeyAlgorithm
-  = ImportPBKDF2
-  | ImportHKDF
-  | ImportHMAC CryptoHash (Maybe Int)
-  | ImportAESGCM
-  | ImportAESCBC
-  | ImportAESCTR
-  | ImportAESKW
+data JSImportKeyAlgorithm
+  = JSImportPBKDF2
+  | JSImportHKDF
+  | JSImportHMAC JSCryptoHash (Maybe Int)
+  | JSImportAESGCM
+  | JSImportAESCBC
+  | JSImportAESCTR
+  | JSImportAESKW
   deriving (Show, Eq)
 
-data PBKDF2Params bytes = PBKDF2Params
-  { pbkdf2Hash :: CryptoHash,
-    pbkdf2Salt :: bytes,
-    pbkdf2Iterations :: Int
+data JSPBKDF2Params bytes = JSPBKDF2Params
+  { jsPbkdf2Hash :: JSCryptoHash,
+    jsPbkdf2Salt :: bytes,
+    jsPbkdf2Iterations :: Int
   }
   deriving (Show, Eq, Functor)
 
-data HKDFParams bytes = HKDFParams
-  { hkdfHash :: CryptoHash,
-    hkdfSalt :: bytes,
-    hkdfInfo :: bytes
+data JSHKDFParams bytes = JSHKDFParams
+  { jsHkdfHash :: JSCryptoHash,
+    jsHkdfSalt :: bytes,
+    jsHkdfInfo :: bytes
   }
   deriving (Show, Eq, Functor)
 
-data DeriveAlgorithm bytes
-  = DerivePBKDF2 (PBKDF2Params bytes)
-  | DeriveHKDF (HKDFParams bytes)
+data JSDeriveAlgorithm bytes
+  = JSDerivePBKDF2 (JSPBKDF2Params bytes)
+  | JSDeriveHKDF (JSHKDFParams bytes)
   deriving (Show, Eq, Functor)
 
-data DerivedKeyAlgorithm
-  = DerivedHMAC CryptoHash (Maybe Int)
-  | DerivedAESGCM Int
-  | DerivedAESCBC Int
-  | DerivedAESCTR Int
-  | DerivedAESKW Int
+data JSDerivedKeyAlgorithm
+  = JSDerivedHMAC JSCryptoHash (Maybe Int)
+  | JSDerivedAESGCM Int
+  | JSDerivedAESCBC Int
+  | JSDerivedAESCTR Int
+  | JSDerivedAESKW Int
   deriving (Show, Eq)
 
-jsCrypto :: IO Crypto
-jsCrypto = Crypto . Object <$> DSL.jsg "crypto"
+jsCrypto :: IO JSCrypto
+jsCrypto = JSCrypto . JSObject <$> DSL.jsg "crypto"
 
-jsCryptoSubtle :: Crypto -> IO SubtleCrypto
-jsCryptoSubtle (Crypto (Object crypto)) =
-  SubtleCrypto . Object <$> FFI.getProperty crypto "subtle"
+jsCryptoSubtle :: JSCrypto -> IO JSSubtleCrypto
+jsCryptoSubtle (JSCrypto (JSObject crypto)) =
+  JSSubtleCrypto . JSObject <$> FFI.getProperty crypto "subtle"
 
 foreign import javascript unsafe "($1).getRandomValues(new Uint8Array(__exports.memory.buffer, $2, $3))"
-  jsCryptoGetRandomValues :: Crypto -> Ptr Word8 -> IOSize -> IO ()
+  jsCryptoGetRandomValues :: JSCrypto -> Ptr Word8 -> IOSize -> IO ()
 
 type IOSize = Int
 
-getRandomBytes :: (BA.ByteArray a) => Crypto -> Word16 -> IO a
-getRandomBytes crypto size =
+jsGetRandomBytes :: (BA.ByteArray a) => JSCrypto -> Word16 -> IO a
+jsGetRandomBytes crypto size =
   BA.create byteCount $ \bufferPointer -> jsCryptoGetRandomValues crypto bufferPointer byteCount
   where
     byteCount = fromIntegral size
 
-randomUUID :: Crypto -> IO Text
-randomUUID (Crypto (Object crypto)) =
-  withCallFunction crypto "randomUUID" () (fromJSValUnchecked >=> evaluate)
+jsRandomUUID :: JSCrypto -> IO Text
+jsRandomUUID (JSCrypto (JSObject crypto)) =
+  jsWithCallFunction crypto "randomUUID" () (fromJSValUnchecked >=> evaluate)
 
 jsSubtleDigest ::
   (BA.ByteArrayAccess input, BA.ByteArray out) =>
-  SubtleCrypto ->
-  CryptoHash ->
+  JSSubtleCrypto ->
+  JSCryptoHash ->
   input ->
   IO out
-jsSubtleDigest (SubtleCrypto (Object rawSubtle)) hashAlgo inputBytes =
+jsSubtleDigest (JSSubtleCrypto (JSObject rawSubtle)) hashAlgo inputBytes =
   withByteArrayJSVal inputBytes $ \rawInput ->
-    withCallFunction rawSubtle "digest" (cryptoHashName hashAlgo, rawInput) $ \promise ->
-      withAwait promise arrayBufferToByteArray
+    jsWithCallFunction rawSubtle "digest" (cryptoHashName hashAlgo, rawInput) $ \promise ->
+      jsWithAwait promise arrayBufferToByteArray
 
 jsSubtleImportKeyRaw ::
   (BA.ByteArrayAccess keyBytes) =>
-  SubtleCrypto ->
+  JSSubtleCrypto ->
   keyBytes ->
-  ImportKeyAlgorithm ->
+  JSImportKeyAlgorithm ->
   Bool ->
-  [KeyUsage] ->
-  IO CryptoKey
-jsSubtleImportKeyRaw (SubtleCrypto (Object rawSubtle)) keyBytes algorithm extractable usages =
+  [JSKeyUsage] ->
+  IO JSCryptoKey
+jsSubtleImportKeyRaw (JSSubtleCrypto (JSObject rawSubtle)) keyBytes algorithm extractable usages =
   withByteArrayJSVal keyBytes $ \rawKeyData ->
     withImportKeyAlgorithm algorithm $ \rawAlgorithm ->
       withKeyUsages usages $ \rawUsages ->
-        withCallFunction rawSubtle "importKey" (rawFormat, rawKeyData, rawAlgorithm, extractable, rawUsages) $ \promise ->
-          CryptoKey . Object <$> awaitStrict promise
+        jsWithCallFunction rawSubtle "importKey" (rawFormat, rawKeyData, rawAlgorithm, extractable, rawUsages) $ \promise ->
+          JSCryptoKey . JSObject <$> jsAwaitStrict promise
 
 jsSubtleDeriveKey ::
   (BA.ByteArrayAccess saltBytes) =>
-  SubtleCrypto ->
-  DeriveAlgorithm saltBytes ->
-  CryptoKey ->
-  DerivedKeyAlgorithm ->
+  JSSubtleCrypto ->
+  JSDeriveAlgorithm saltBytes ->
+  JSCryptoKey ->
+  JSDerivedKeyAlgorithm ->
   Bool ->
-  [KeyUsage] ->
-  IO CryptoKey
-jsSubtleDeriveKey (SubtleCrypto (Object rawSubtle)) deriveAlgo (CryptoKey (Object rawBaseKey)) derivedKeyAlgo extractable usages =
+  [JSKeyUsage] ->
+  IO JSCryptoKey
+jsSubtleDeriveKey (JSSubtleCrypto (JSObject rawSubtle)) deriveAlgo (JSCryptoKey (JSObject rawBaseKey)) derivedKeyAlgo extractable usages =
   withDeriveAlgorithm deriveAlgo $ \rawDeriveAlgo ->
     withDerivedKeyAlgorithm derivedKeyAlgo $ \rawDerivedKeyAlgo ->
       withKeyUsages usages $ \rawUsages ->
-        withCallFunction rawSubtle "deriveKey" (rawDeriveAlgo, rawBaseKey, rawDerivedKeyAlgo, extractable, rawUsages) $ \promise ->
-          CryptoKey . Object <$> awaitStrict promise
+        jsWithCallFunction rawSubtle "deriveKey" (rawDeriveAlgo, rawBaseKey, rawDerivedKeyAlgo, extractable, rawUsages) $ \promise ->
+          JSCryptoKey . JSObject <$> jsAwaitStrict promise
 
 jsSubtleDeriveBits ::
   (BA.ByteArrayAccess saltBytes, BA.ByteArray out) =>
-  SubtleCrypto ->
-  DeriveAlgorithm saltBytes ->
-  CryptoKey ->
+  JSSubtleCrypto ->
+  JSDeriveAlgorithm saltBytes ->
+  JSCryptoKey ->
   Int ->
   IO out
-jsSubtleDeriveBits (SubtleCrypto (Object rawSubtle)) deriveAlgo (CryptoKey (Object rawBaseKey)) lengthBits =
+jsSubtleDeriveBits (JSSubtleCrypto (JSObject rawSubtle)) deriveAlgo (JSCryptoKey (JSObject rawBaseKey)) lengthBits =
   withDeriveAlgorithm deriveAlgo $ \rawDeriveAlgo ->
-    withCallFunction rawSubtle "deriveBits" (rawDeriveAlgo, rawBaseKey, lengthBits) $ \promise ->
-      withAwait promise arrayBufferToByteArray
+    jsWithCallFunction rawSubtle "deriveBits" (rawDeriveAlgo, rawBaseKey, lengthBits) $ \promise ->
+      jsWithAwait promise arrayBufferToByteArray
 
 jsSubtleExportKeyRaw ::
   (BA.ByteArray out) =>
-  SubtleCrypto ->
-  CryptoKey ->
+  JSSubtleCrypto ->
+  JSCryptoKey ->
   IO out
-jsSubtleExportKeyRaw (SubtleCrypto (Object rawSubtle)) (CryptoKey (Object rawKey)) =
-  withCallFunction rawSubtle "exportKey" (rawFormat, rawKey) $ \promise ->
-    withAwait promise arrayBufferToByteArray
+jsSubtleExportKeyRaw (JSSubtleCrypto (JSObject rawSubtle)) (JSCryptoKey (JSObject rawKey)) =
+  jsWithCallFunction rawSubtle "exportKey" (rawFormat, rawKey) $ \promise ->
+    jsWithAwait promise arrayBufferToByteArray
 
 -- Internal marshaling helpers
 
 rawFormat :: MS.MisoString
 rawFormat = "raw"
 
-cryptoHashName :: CryptoHash -> MS.MisoString
-cryptoHashName SHA1 = "SHA-1"
-cryptoHashName SHA256 = "SHA-256"
-cryptoHashName SHA384 = "SHA-384"
-cryptoHashName SHA512 = "SHA-512"
+cryptoHashName :: JSCryptoHash -> MS.MisoString
+cryptoHashName JSSHA1 = "SHA-1"
+cryptoHashName JSSHA256 = "SHA-256"
+cryptoHashName JSSHA384 = "SHA-384"
+cryptoHashName JSSHA512 = "SHA-512"
 
-keyUsageName :: KeyUsage -> MS.MisoString
-keyUsageName KeyEncrypt = "encrypt"
-keyUsageName KeyDecrypt = "decrypt"
-keyUsageName KeySign = "sign"
-keyUsageName KeyVerify = "verify"
-keyUsageName KeyDeriveKey = "deriveKey"
-keyUsageName KeyDeriveBits = "deriveBits"
-keyUsageName KeyWrapKey = "wrapKey"
-keyUsageName KeyUnwrapKey = "unwrapKey"
+keyUsageName :: JSKeyUsage -> MS.MisoString
+keyUsageName JSKeyEncrypt = "encrypt"
+keyUsageName JSKeyDecrypt = "decrypt"
+keyUsageName JSKeySign = "sign"
+keyUsageName JSKeyVerify = "verify"
+keyUsageName JSKeyDeriveKey = "deriveKey"
+keyUsageName JSKeyDeriveBits = "deriveBits"
+keyUsageName JSKeyWrapKey = "wrapKey"
+keyUsageName JSKeyUnwrapKey = "unwrapKey"
 
 withByteArrayJSVal :: (BA.ByteArrayAccess bytes) => bytes -> (JSVal -> IO a) -> IO a
 withByteArrayJSVal bytes =
-  withJSVal (byteArrayToJSUint8Array bytes >>= toJSVal)
+  jsWithJSVal (jsByteArrayToJSUint8Array bytes >>= toJSVal)
 
-withKeyUsages :: [KeyUsage] -> (JSVal -> IO a) -> IO a
+withKeyUsages :: [JSKeyUsage] -> (JSVal -> IO a) -> IO a
 withKeyUsages usages =
-  withToJSVal (map keyUsageName usages)
+  jsWithToJSVal (map keyUsageName usages)
 
 arrayBufferToByteArray :: (BA.ByteArray out) => JSVal -> IO out
 arrayBufferToByteArray arrayBuffer =
-  withGlobal "Uint8Array" $ \uint8Ctor ->
-    withNew uint8Ctor [arrayBuffer] $ \rawUint8 ->
-      jsUint8ArrayToByteArray (JSUint8Array (Object rawUint8))
+  jsWithGlobal "Uint8Array" $ \uint8Ctor ->
+    jsWithNew uint8Ctor [arrayBuffer] $ \rawUint8 ->
+      jsUint8ArrayToByteArray (JSUint8Array (JSObject rawUint8))
 
-withImportKeyAlgorithm :: ImportKeyAlgorithm -> (JSVal -> IO a) -> IO a
-withImportKeyAlgorithm ImportPBKDF2 action =
+withImportKeyAlgorithm :: JSImportKeyAlgorithm -> (JSVal -> IO a) -> IO a
+withImportKeyAlgorithm JSImportPBKDF2 action =
   withNamedAlgorithm "PBKDF2" action
-withImportKeyAlgorithm ImportHKDF action =
+withImportKeyAlgorithm JSImportHKDF action =
   withNamedAlgorithm "HKDF" action
-withImportKeyAlgorithm (ImportHMAC hashAlgo maybeLengthBits) action =
-  withCreate $ \obj -> do
+withImportKeyAlgorithm (JSImportHMAC hashAlgo maybeLengthBits) action =
+  jsWithCreate $ \obj -> do
     jsSetProperty obj "name" ("HMAC" :: MS.MisoString)
     jsSetProperty obj "hash" (cryptoHashName hashAlgo)
     forM_ maybeLengthBits (jsSetProperty obj "length")
     action obj
-withImportKeyAlgorithm ImportAESGCM action =
+withImportKeyAlgorithm JSImportAESGCM action =
   withNamedAlgorithm "AES-GCM" action
-withImportKeyAlgorithm ImportAESCBC action =
+withImportKeyAlgorithm JSImportAESCBC action =
   withNamedAlgorithm "AES-CBC" action
-withImportKeyAlgorithm ImportAESCTR action =
+withImportKeyAlgorithm JSImportAESCTR action =
   withNamedAlgorithm "AES-CTR" action
-withImportKeyAlgorithm ImportAESKW action =
+withImportKeyAlgorithm JSImportAESKW action =
   withNamedAlgorithm "AES-KW" action
 
-withDeriveAlgorithm :: (BA.ByteArrayAccess bytes) => DeriveAlgorithm bytes -> (JSVal -> IO a) -> IO a
-withDeriveAlgorithm (DerivePBKDF2 PBKDF2Params {..}) action =
-  withByteArrayJSVal pbkdf2Salt $ \rawSalt ->
-    withCreate $ \obj -> do
+withDeriveAlgorithm :: (BA.ByteArrayAccess bytes) => JSDeriveAlgorithm bytes -> (JSVal -> IO a) -> IO a
+withDeriveAlgorithm (JSDerivePBKDF2 JSPBKDF2Params {..}) action =
+  withByteArrayJSVal jsPbkdf2Salt $ \rawSalt ->
+    jsWithCreate $ \obj -> do
       jsSetProperty obj "name" ("PBKDF2" :: MS.MisoString)
-      jsSetProperty obj "hash" (cryptoHashName pbkdf2Hash)
+      jsSetProperty obj "hash" (cryptoHashName jsPbkdf2Hash)
       jsSetProperty obj "salt" rawSalt
-      jsSetProperty obj "iterations" pbkdf2Iterations
+      jsSetProperty obj "iterations" jsPbkdf2Iterations
       action obj
-withDeriveAlgorithm (DeriveHKDF HKDFParams {..}) action =
-  withByteArrayJSVal hkdfSalt $ \rawSalt ->
-    withByteArrayJSVal hkdfInfo $ \rawInfo ->
-      withCreate $ \obj -> do
+withDeriveAlgorithm (JSDeriveHKDF JSHKDFParams {..}) action =
+  withByteArrayJSVal jsHkdfSalt $ \rawSalt ->
+    withByteArrayJSVal jsHkdfInfo $ \rawInfo ->
+      jsWithCreate $ \obj -> do
         jsSetProperty obj "name" ("HKDF" :: MS.MisoString)
-        jsSetProperty obj "hash" (cryptoHashName hkdfHash)
+        jsSetProperty obj "hash" (cryptoHashName jsHkdfHash)
         jsSetProperty obj "salt" rawSalt
         jsSetProperty obj "info" rawInfo
         action obj
 
-withDerivedKeyAlgorithm :: DerivedKeyAlgorithm -> (JSVal -> IO a) -> IO a
-withDerivedKeyAlgorithm (DerivedHMAC hashAlgo maybeLengthBits) action =
-  withCreate $ \obj -> do
+withDerivedKeyAlgorithm :: JSDerivedKeyAlgorithm -> (JSVal -> IO a) -> IO a
+withDerivedKeyAlgorithm (JSDerivedHMAC hashAlgo maybeLengthBits) action =
+  jsWithCreate $ \obj -> do
     jsSetProperty obj "name" ("HMAC" :: MS.MisoString)
     jsSetProperty obj "hash" (cryptoHashName hashAlgo)
     forM_ maybeLengthBits (jsSetProperty obj "length")
     action obj
-withDerivedKeyAlgorithm (DerivedAESGCM lengthBits) action =
+withDerivedKeyAlgorithm (JSDerivedAESGCM lengthBits) action =
   withAesKeyAlgorithm "AES-GCM" lengthBits action
-withDerivedKeyAlgorithm (DerivedAESCBC lengthBits) action =
+withDerivedKeyAlgorithm (JSDerivedAESCBC lengthBits) action =
   withAesKeyAlgorithm "AES-CBC" lengthBits action
-withDerivedKeyAlgorithm (DerivedAESCTR lengthBits) action =
+withDerivedKeyAlgorithm (JSDerivedAESCTR lengthBits) action =
   withAesKeyAlgorithm "AES-CTR" lengthBits action
-withDerivedKeyAlgorithm (DerivedAESKW lengthBits) action =
+withDerivedKeyAlgorithm (JSDerivedAESKW lengthBits) action =
   withAesKeyAlgorithm "AES-KW" lengthBits action
 
 withNamedAlgorithm :: MS.MisoString -> (JSVal -> IO a) -> IO a
 withNamedAlgorithm algoName action =
-  withCreate $ \obj -> do
+  jsWithCreate $ \obj -> do
     jsSetProperty obj "name" algoName
     action obj
 
 withAesKeyAlgorithm :: MS.MisoString -> Int -> (JSVal -> IO a) -> IO a
 withAesKeyAlgorithm algoName lengthBits action =
-  withCreate $ \obj -> do
+  jsWithCreate $ \obj -> do
     jsSetProperty obj "name" algoName
     jsSetProperty obj "length" lengthBits
     action obj

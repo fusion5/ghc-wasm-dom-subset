@@ -2,7 +2,7 @@
 
 module GHC.Wasm
   ( module Export,
-    unwrapJSString,
+    jsUnwrapJSString,
   )
 where
 
@@ -18,5 +18,5 @@ instance IsString JSString where
   fromString = toJSString
 #endif
 
-unwrapJSString :: JSString -> JSVal
-unwrapJSString (JSString value) = value
+jsUnwrapJSString :: JSString -> JSVal
+jsUnwrapJSString (JSString value) = value

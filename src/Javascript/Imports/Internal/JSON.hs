@@ -1,6 +1,6 @@
 module Javascript.Imports.Internal.JSON
-  ( decodeJSString,
-    encodeJSString,
+  ( jsDecodeJSString,
+    jsEncodeJSString,
     jsJSONParse,
     jsJSONStringify,
     jsValToAeson,
@@ -19,7 +19,7 @@ import Data.Word (Word8)
 import Foreign.C.Types (CChar)
 import Foreign.Ptr (Ptr)
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (withGetProperty, withGlobal)
+import Javascript.Imports.Internal.DSL (jsWithGetProperty, jsWithGlobal)
 import Miso.DSL (FromJSVal (..))
 import Miso.FFI qualified as FFI
 import Prelude
@@ -32,16 +32,16 @@ foreign import javascript unsafe "(globalThis.__ghcWasmTextEncoder ??= new TextE
 
 jsStringUtf16Length :: JSString -> IO Int
 jsStringUtf16Length javascriptString =
-  withGetProperty (unwrapJSString javascriptString) "length" fromJSValUnchecked
+  jsWithGetProperty (jsUnwrapJSString javascriptString) "length" fromJSValUnchecked
 
 jsJSONParse :: JSString -> IO JSVal
 jsJSONParse javascriptString =
-  withGlobal "JSON" $ \json ->
-    FFI.callFunction json "parse" [unwrapJSString javascriptString]
+  jsWithGlobal "JSON" $ \json ->
+    FFI.callFunction json "parse" [jsUnwrapJSString javascriptString]
 
 jsJSONStringify :: JSVal -> IO JSString
 jsJSONStringify value =
-  withGlobal "JSON" $ \json ->
+  jsWithGlobal "JSON" $ \json ->
     JSString <$> FFI.callFunction json "stringify" [value]
 
 jsStringToUtf8ByteString :: JSString -> IO ByteString
@@ -56,15 +56,15 @@ utf8ByteStringToJSString bytes =
   BSU.unsafeUseAsCStringLen bytes $ \(bufferPointer, byteLength) ->
     jsDecodeUtf8 bufferPointer byteLength
 
-decodeJSString :: (Aeson.FromJSON a) => JSString -> IO (Either Text a)
-decodeJSString javascriptString = do
+jsDecodeJSString :: (Aeson.FromJSON a) => JSString -> IO (Either Text a)
+jsDecodeJSString javascriptString = do
   bytes <- jsStringToUtf8ByteString javascriptString
   pure $ first T.pack $ Aeson.eitherDecodeStrict' bytes
 
-encodeJSString :: (Aeson.ToJSON a) => a -> IO JSString
-encodeJSString value =
+jsEncodeJSString :: (Aeson.ToJSON a) => a -> IO JSString
+jsEncodeJSString value =
   utf8ByteStringToJSString $ BSL.toStrict $ Aeson.encode value
 
 jsValToAeson :: (Aeson.FromJSON a) => JSVal -> IO (Either Text a)
 jsValToAeson javascriptValue =
-  jsJSONStringify javascriptValue >>= decodeJSString
+  jsJSONStringify javascriptValue >>= jsDecodeJSString

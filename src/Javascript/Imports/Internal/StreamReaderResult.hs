@@ -1,23 +1,23 @@
 module Javascript.Imports.Internal.StreamReaderResult
-  ( StreamReaderResult (..),
+  ( JSStreamReaderResult (..),
     jsStreamReaderResultDone,
     jsStreamReaderResultValue,
   )
 where
 
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (withGetProperty)
-import Javascript.Imports.Internal.Object (Object (..), jsGetField)
+import Javascript.Imports.Internal.DSL (jsWithGetProperty)
+import Javascript.Imports.Internal.Object (JSObject (..), jsGetField)
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Prelude
 
-newtype StreamReaderResult = StreamReaderResult {streamReaderResultToObject :: Object}
+newtype JSStreamReaderResult = JSStreamReaderResult {jsStreamReaderResultToObject :: JSObject}
   deriving (ToJSVal)
 
-jsStreamReaderResultDone :: StreamReaderResult -> IO Bool
-jsStreamReaderResultDone (StreamReaderResult (Object result)) =
-  withGetProperty result "done" fromJSValUnchecked
+jsStreamReaderResultDone :: JSStreamReaderResult -> IO Bool
+jsStreamReaderResultDone (JSStreamReaderResult (JSObject result)) =
+  jsWithGetProperty result "done" fromJSValUnchecked
 
-jsStreamReaderResultValue :: StreamReaderResult -> IO JSVal
+jsStreamReaderResultValue :: JSStreamReaderResult -> IO JSVal
 jsStreamReaderResultValue result =
-  jsGetField (streamReaderResultToObject result) "value"
+  jsGetField (jsStreamReaderResultToObject result) "value"

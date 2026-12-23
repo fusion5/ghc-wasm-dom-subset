@@ -1,58 +1,58 @@
 module Javascript.Imports.Internal.Storage
-  ( Storage (..),
+  ( JSStorage (..),
     jsLocalStorage,
     jsSessionStorage,
-    storageGet,
-    storageSet,
-    storageRemove,
-    storageClear,
+    jsStorageGet,
+    jsStorageSet,
+    jsStorageRemove,
+    jsStorageClear,
   )
 where
 
 import Data.Text (Text)
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (callFunction_, withGlobal)
-import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.DSL (jsCallFunction_, jsWithGlobal)
+import Javascript.Imports.Internal.Object (JSObject (..))
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.FFI qualified as FFI
 import Miso.String qualified as MS
 import Prelude
 
-newtype Storage = Storage {storageToObject :: Object}
+newtype JSStorage = JSStorage {jsStorageToObject :: JSObject}
   deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof Storage"
   jsIsStorage :: JSVal -> Bool
 
-instance FromJSVal Storage where
+instance FromJSVal JSStorage where
   fromJSVal value =
     pure $
       if jsIsStorage value
-        then Just $ Storage $ Object value
+        then Just $ JSStorage $ JSObject value
         else Nothing
 
-jsLocalStorage :: IO Storage
+jsLocalStorage :: IO JSStorage
 jsLocalStorage =
-  withGlobal "window" $ \window ->
-    Storage . Object <$> FFI.getProperty window "localStorage"
+  jsWithGlobal "window" $ \window ->
+    JSStorage . JSObject <$> FFI.getProperty window "localStorage"
 
-jsSessionStorage :: IO Storage
+jsSessionStorage :: IO JSStorage
 jsSessionStorage =
-  withGlobal "window" $ \window ->
-    Storage . Object <$> FFI.getProperty window "sessionStorage"
+  jsWithGlobal "window" $ \window ->
+    JSStorage . JSObject <$> FFI.getProperty window "sessionStorage"
 
-storageSet :: Storage -> Text -> Text -> IO ()
-storageSet (Storage (Object storage)) key value =
-  callFunction_ storage "setItem" (MS.ms key, MS.ms value)
+jsStorageSet :: JSStorage -> Text -> Text -> IO ()
+jsStorageSet (JSStorage (JSObject storage)) key value =
+  jsCallFunction_ storage "setItem" (MS.ms key, MS.ms value)
 
-storageGet :: Storage -> Text -> IO (Maybe Text)
-storageGet (Storage (Object storage)) key =
+jsStorageGet :: JSStorage -> Text -> IO (Maybe Text)
+jsStorageGet (JSStorage (JSObject storage)) key =
   FFI.callFunction storage "getItem" [MS.ms key] >>= fromJSVal
 
-storageRemove :: Storage -> Text -> IO ()
-storageRemove (Storage (Object storage)) key =
-  callFunction_ storage "removeItem" [MS.ms key]
+jsStorageRemove :: JSStorage -> Text -> IO ()
+jsStorageRemove (JSStorage (JSObject storage)) key =
+  jsCallFunction_ storage "removeItem" [MS.ms key]
 
-storageClear :: Storage -> IO ()
-storageClear (Storage (Object storage)) =
-  callFunction_ storage "clear" ()
+jsStorageClear :: JSStorage -> IO ()
+jsStorageClear (JSStorage (JSObject storage)) =
+  jsCallFunction_ storage "clear" ()

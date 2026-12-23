@@ -1,25 +1,25 @@
 module Javascript.Imports.Internal.StreamReader
-  ( StreamReader (..),
+  ( JSStreamReader (..),
     jsReaderRead,
     jsReaderReleaseLock,
   )
 where
 
-import Javascript.Imports.Internal.DSL (awaitStrict, callFunction_, withCallFunction)
-import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.DSL (jsAwaitStrict, jsCallFunction_, jsWithCallFunction)
+import Javascript.Imports.Internal.Object (JSObject (..))
 import Javascript.Imports.Internal.StreamReaderResult
 import Miso.DSL (ToJSVal (..))
 import Prelude
 
-newtype StreamReader = StreamReader {streamReaderToObject :: Object}
+newtype JSStreamReader = JSStreamReader {jsStreamReaderToObject :: JSObject}
   deriving (ToJSVal)
 
 -- https://developer.mozilla.org/en-US/docs/Web/API/ReadableStreamDefaultReader
-jsReaderRead :: StreamReader -> IO StreamReaderResult
-jsReaderRead (StreamReader (Object reader)) =
-  withCallFunction reader "read" () $ \promise ->
-    StreamReaderResult . Object <$> awaitStrict promise
+jsReaderRead :: JSStreamReader -> IO JSStreamReaderResult
+jsReaderRead (JSStreamReader (JSObject reader)) =
+  jsWithCallFunction reader "read" () $ \promise ->
+    JSStreamReaderResult . JSObject <$> jsAwaitStrict promise
 
-jsReaderReleaseLock :: StreamReader -> IO ()
-jsReaderReleaseLock (StreamReader (Object reader)) =
-  callFunction_ reader "releaseLock" ()
+jsReaderReleaseLock :: JSStreamReader -> IO ()
+jsReaderReleaseLock (JSStreamReader (JSObject reader)) =
+  jsCallFunction_ reader "releaseLock" ()

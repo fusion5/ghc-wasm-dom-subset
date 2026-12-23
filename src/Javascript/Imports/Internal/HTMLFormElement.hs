@@ -1,36 +1,36 @@
 module Javascript.Imports.Internal.HTMLFormElement
-  ( HTMLFormElement (..),
+  ( JSHTMLFormElement (..),
     jsHTMLFormElementSubmit,
-    checkIfHTMLFormElement,
+    jsCheckIfHTMLFormElement,
   )
 where
 
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (callFunction_)
+import Javascript.Imports.Internal.DSL (jsCallFunction_)
 import Javascript.Imports.Internal.HTMLElement
-import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.Object (JSObject (..))
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Prelude
 
-newtype HTMLFormElement = HTMLFormElement {htmlFormElementToHTMLElement :: HTMLElement}
+newtype JSHTMLFormElement = JSHTMLFormElement {jsHTMLFormElementToHTMLElement :: JSHTMLElement}
   deriving (ToJSVal)
 
-instance FromJSVal HTMLFormElement where
+instance FromJSVal JSHTMLFormElement where
   fromJSVal value =
     pure $
       if jsIsHTMLFormElement value
-        then Just $ HTMLFormElement $ HTMLElement $ Object value
+        then Just $ JSHTMLFormElement $ JSHTMLElement $ JSObject value
         else Nothing
 
 foreign import javascript unsafe "$1 instanceof HTMLFormElement"
   jsIsHTMLFormElement :: JSVal -> Bool
 
-jsHTMLFormElementSubmit :: HTMLFormElement -> IO ()
-jsHTMLFormElementSubmit (HTMLFormElement (HTMLElement (Object form))) =
-  callFunction_ form "submit" ()
+jsHTMLFormElementSubmit :: JSHTMLFormElement -> IO ()
+jsHTMLFormElementSubmit (JSHTMLFormElement (JSHTMLElement (JSObject form))) =
+  jsCallFunction_ form "submit" ()
 
-checkIfHTMLFormElement :: HTMLElement -> Maybe HTMLFormElement
-checkIfHTMLFormElement element@(HTMLElement (Object javascriptValue)) =
+jsCheckIfHTMLFormElement :: JSHTMLElement -> Maybe JSHTMLFormElement
+jsCheckIfHTMLFormElement element@(JSHTMLElement (JSObject javascriptValue)) =
   if jsIsHTMLFormElement javascriptValue
-    then Just $ HTMLFormElement element
+    then Just $ JSHTMLFormElement element
     else Nothing

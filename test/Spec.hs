@@ -35,50 +35,50 @@ import TestUtils (shouldBeJust, shouldBeLeft, shouldBeRight)
 
 setBodyHTML :: JSString -> IO ()
 setBodyHTML html =
-  withGlobal "document" $ \document ->
-    withGetProperty document "body" $ \body ->
-      jsSetProperty body "innerHTML" (unwrapJSString html)
+  jsWithGlobal "document" $ \document ->
+    jsWithGetProperty document "body" $ \body ->
+      jsSetProperty body "innerHTML" (jsUnwrapJSString html)
 
 dispatchEventById :: JSString -> JSString -> IO Bool
 dispatchEventById elementId eventName =
-  withGlobal "document" $ \document ->
-    withCallFunction document "getElementById" [unwrapJSString elementId] $ \element ->
-      withCreateWith [("cancelable", True)] $ \opts ->
-        withNewEvent (unwrapJSString eventName, opts) $ \event ->
-          withCallFunction element "dispatchEvent" [event] fromJSValUnchecked
+  jsWithGlobal "document" $ \document ->
+    jsWithCallFunction document "getElementById" [jsUnwrapJSString elementId] $ \element ->
+      jsWithCreateWith [("cancelable", True)] $ \opts ->
+        jsWithNewEvent (jsUnwrapJSString eventName, opts) $ \event ->
+          jsWithCallFunction element "dispatchEvent" [event] fromJSValUnchecked
 
 mkTestFileWithOptions :: JSVal -> JSString -> Text -> Int64 -> IO JSVal
 mkTestFileWithOptions content name mimeType lastModified =
-  withGlobal "File" $ \fileCtor ->
-    withToJSVal [content] $ \parts ->
-      withCreate $ \opts -> do
-        jsSetProperty opts "type" (unwrapJSString (textToJSString mimeType))
+  jsWithGlobal "File" $ \fileCtor ->
+    jsWithToJSVal [content] $ \parts ->
+      jsWithCreate $ \opts -> do
+        jsSetProperty opts "type" (jsUnwrapJSString (jsTextToJSString mimeType))
         jsSetProperty opts "lastModified" (fromIntegral lastModified :: Double)
-        jsNew fileCtor (parts, unwrapJSString name, opts)
+        jsNew fileCtor (parts, jsUnwrapJSString name, opts)
 
-setInputFiles :: HTMLInputElement -> [JSVal] -> IO ()
+setInputFiles :: JSHTMLInputElement -> [JSVal] -> IO ()
 setInputFiles input rawFiles =
-  withGlobal "DataTransfer" $ \dtCtor ->
-    withNew dtCtor () $ \dt ->
-      withGetProperty dt "items" $ \items -> do
-        forM_ rawFiles $ \file -> callFunction_ items "add" [file]
-        withGetProperty dt "files" $ \fileList -> do
+  jsWithGlobal "DataTransfer" $ \dtCtor ->
+    jsWithNew dtCtor () $ \dt ->
+      jsWithGetProperty dt "items" $ \items -> do
+        forM_ rawFiles $ \file -> jsCallFunction_ items "add" [file]
+        jsWithGetProperty dt "files" $ \fileList -> do
           rawInput <- toJSVal input
           jsSetProperty rawInput "files" fileList
 
 clearStorage :: IO ()
 clearStorage = do
-  jsLocalStorage >>= storageClear
-  jsSessionStorage >>= storageClear
+  jsLocalStorage >>= jsStorageClear
+  jsSessionStorage >>= jsStorageClear
 
 spec :: Spec
 spec = before_ (setBodyHTML "" >> clearStorage) $ do
   describe "DOM queries and elements" $ do
-    it "treats document as a Document and not an HTMLElement" $ do
+    it "treats document as a JSDocument and not a JSHTMLElement" $ do
       document <- jsDocument
       rawDocument <- toJSVal document
-      asDocument <- fromJSVal @Document rawDocument
-      asElement <- fromJSVal @HTMLElement rawDocument
+      asDocument <- fromJSVal @JSDocument rawDocument
+      asElement <- fromJSVal @JSHTMLElement rawDocument
       isJust asDocument `shouldBe` True
       isNothing asElement `shouldBe` True
 
@@ -90,7 +90,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       isJust found `shouldBe` True
       isNothing missing `shouldBe` True
 
-    it "finds HTMLElements by class name on both Document and HTMLElement and skips non-HTML elements" $ do
+    it "finds JSHTMLElements by class name on both JSDocument and JSHTMLElement and skips non-HTML elements" $ do
       setBodyHTML "<span class='item'>0</span><div id='root'><span class='item'>1</span><svg class='item'></svg><span class='item'>2</span><p class='other'>3</p></div>"
       document <- jsDocument
       docItems <- jsDocumentGetElementsByClass document "item"
@@ -110,21 +110,21 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       isJust injected `shouldBe` True
       jsGetHTMLElementInnerHTML container `shouldReturn` "<p id=\"injected\">ok</p>"
 
-    it "distinguishes HTMLFormElement from other HTMLElements" $ do
+    it "distinguishes JSHTMLFormElement from other JSHTMLElements" $ do
       setBodyHTML "<form id='f'></form><div id='d'></div>"
       document <- jsDocument
       formElement <- jsGetElementById document "f" >>= shouldBeJust
       divElement <- jsGetElementById document "d" >>= shouldBeJust
-      isJust (checkIfHTMLFormElement formElement) `shouldBe` True
-      isNothing (checkIfHTMLFormElement divElement) `shouldBe` True
+      isJust (jsCheckIfHTMLFormElement formElement) `shouldBe` True
+      isNothing (jsCheckIfHTMLFormElement divElement) `shouldBe` True
 
-    it "distinguishes HTMLInputElement from other HTMLElements" $ do
+    it "distinguishes JSHTMLInputElement from other JSHTMLElements" $ do
       setBodyHTML "<input id='i' /><div id='d'></div>"
       document <- jsDocument
       inputElement <- jsGetElementById document "i" >>= shouldBeJust
       divElement <- jsGetElementById document "d" >>= shouldBeJust
-      isJust (checkIfHTMLInputElement inputElement) `shouldBe` True
-      isNothing (checkIfHTMLInputElement divElement) `shouldBe` True
+      isJust (jsCheckIfHTMLInputElement inputElement) `shouldBe` True
+      isNothing (jsCheckIfHTMLInputElement divElement) `shouldBe` True
 
   describe "Attributes and properties" $ do
     it "reads, writes, and removes string attributes" $ do
@@ -152,8 +152,8 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       document <- jsDocument
       checkedElement <- jsGetElementById document "cb1" >>= shouldBeJust
       uncheckedElement <- jsGetElementById document "cb2" >>= shouldBeJust
-      checkedBox <- shouldBeJust $ checkIfHTMLInputElement checkedElement
-      uncheckedBox <- shouldBeJust $ checkIfHTMLInputElement uncheckedElement
+      checkedBox <- shouldBeJust $ jsCheckIfHTMLInputElement checkedElement
+      uncheckedBox <- shouldBeJust $ jsCheckIfHTMLInputElement uncheckedElement
       jsGetChecked checkedBox `shouldReturn` True
       jsGetChecked uncheckedBox `shouldReturn` False
       jsSetChecked uncheckedBox True
@@ -163,9 +163,9 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       setBodyHTML "<input id='file-input' type='file' multiple /><input id='text-input' type='text' />"
       document <- jsDocument
       fileEl <- jsGetElementById document "file-input" >>= shouldBeJust
-      fileInput <- shouldBeJust $ checkIfHTMLInputElement fileEl
+      fileInput <- shouldBeJust $ jsCheckIfHTMLInputElement fileEl
       textEl <- jsGetElementById document "text-input" >>= shouldBeJust
-      textInput <- shouldBeJust $ checkIfHTMLInputElement textEl
+      textInput <- shouldBeJust $ jsCheckIfHTMLInputElement textEl
 
       (length <$> jsGetFiles fileInput) `shouldReturn` 0
       (length <$> jsGetFiles textInput) `shouldReturn` 0
@@ -180,7 +180,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       length files `shouldBe` 2
       contents <- forM files $ \file -> do
         stream <- jsFileStream file
-        chunks <- withReadableStream stream (runExceptT . S.toList_) >>= shouldBeRight
+        chunks <- jsWithReadableStream stream (runExceptT . S.toList_) >>= shouldBeRight
         pure $ BS.concat chunks
       contents `shouldBe` ["first-file", "second-file"]
 
@@ -220,43 +220,43 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
           prop "sets, gets, and removes arbitrary Text keys and values" $
             \(key :: Text, value :: Text) -> ioProperty $ do
               storage <- getStorage
-              storageSet storage key value
-              stored <- storageGet storage key
-              storageRemove storage key
-              afterRemove <- storageGet storage key
+              jsStorageSet storage key value
+              stored <- jsStorageGet storage key
+              jsStorageRemove storage key
+              afterRemove <- jsStorageGet storage key
               pure $ (stored === Just value) .&&. (afterRemove === Nothing)
 
           it "clears stored entries" $ do
             storage <- getStorage
-            storageSet storage "first" "one"
-            storageSet storage "second" "two"
-            storageClear storage
-            storageGet storage "first" `shouldReturn` Nothing
-            storageGet storage "second" `shouldReturn` Nothing
+            jsStorageSet storage "first" "one"
+            jsStorageSet storage "second" "two"
+            jsStorageClear storage
+            jsStorageGet storage "first" `shouldReturn` Nothing
+            jsStorageGet storage "second" `shouldReturn` Nothing
 
   describe "Events" $ do
-    it "invokes a registered EventListener when an event is dispatched" $ do
+    it "invokes a registered JSEventListener when an event is dispatched" $ do
       setBodyHTML "<button id='btn'>Click</button>"
       document <- jsDocument
       button <- jsGetElementById document "btn" >>= shouldBeJust
       fired <- newEmptyMVar
-      listener <- mkEventListener $ \_event -> putMVar fired True
+      listener <- jsMkEventListener $ \_event -> putMVar fired True
       jsHTMLElementAddEventListener button "click" listener
       notPrevented <- dispatchEventById "btn" "click"
       notPrevented `shouldBe` True
       takeMVar fired `shouldReturn` True
       jsHTMLElementRemoveEventListener button "click" listener
-      freeEventListener listener
+      jsFreeEventListener listener
 
-    it "synchronously calls preventDefault and invokes async handler via mkPreventDefaultEventListener" $ do
+    it "synchronously calls preventDefault and invokes async handler via jsMkPreventDefaultEventListener" $ do
       setBodyHTML "<form id='form'></form>"
       document <- jsDocument
       form <- jsGetElementById document "form" >>= shouldBeJust
       handled <- newEmptyMVar
-      listener <- mkPreventDefaultEventListener $ \_event -> do
+      listener <- jsMkPreventDefaultEventListener $ \_event -> do
         -- Exercise an async stream call inside the handler to verify async works
-        result <- withJSStream (S.yield ("ok" :: ByteString)) $ \readableStream ->
-          withReadableStream readableStream (runExceptT . S.toList_)
+        result <- jsWithJSStream (S.yield ("ok" :: ByteString)) $ \readableStream ->
+          jsWithReadableStream readableStream (runExceptT . S.toList_)
         putMVar handled (fmap BS.concat result)
       jsHTMLElementAddEventListener form "submit" listener
       -- dispatchEvent returns False iff preventDefault() was called synchronously
@@ -264,33 +264,33 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       notPrevented `shouldBe` False
       takeMVar handled `shouldReturn` Right "ok"
       jsHTMLElementRemoveEventListener form "submit" listener
-      freeEventListener listener
+      jsFreeEventListener listener
 
   describe "Binary, Crypto, Arrays, and JSON" $ do
     prop "round-trips arbitrary ByteStrings through JSUint8Array" $
       \(bytes :: ByteString) -> ioProperty $ do
-        uint8Array <- byteArrayToJSUint8Array bytes
+        uint8Array <- jsByteArrayToJSUint8Array bytes
         roundTripped <- jsUint8ArrayToByteArray uint8Array
         pure $ roundTripped === bytes
 
     it "generates random bytes of requested length" $ do
       crypto <- jsCrypto
-      emptyBytes :: ByteString <- getRandomBytes crypto 0
+      emptyBytes :: ByteString <- jsGetRandomBytes crypto 0
       BS.length emptyBytes `shouldBe` 0
-      bytes :: ByteString <- getRandomBytes crypto 32
+      bytes :: ByteString <- jsGetRandomBytes crypto 32
       BS.length bytes `shouldBe` 32
-      maxBytes :: ByteString <- getRandomBytes crypto (maxBound :: Word16)
+      maxBytes :: ByteString <- jsGetRandomBytes crypto (maxBound :: Word16)
       BS.length maxBytes `shouldBe` fromIntegral (maxBound :: Word16)
 
     it "generates distinct random UUID strings" $ do
       crypto <- jsCrypto
-      firstUuid <- randomUUID crypto
-      secondUuid <- randomUUID crypto
+      firstUuid <- jsRandomUUID crypto
+      secondUuid <- jsRandomUUID crypto
       T.length firstUuid `shouldBe` 36
       T.length secondUuid `shouldBe` 36
       firstUuid `shouldNotBe` secondUuid
 
-    it "derives PBKDF2-SHA256 keys and bits and computes SHA-256 digests via SubtleCrypto" $ do
+    it "derives PBKDF2-SHA256 keys and bits and computes SHA-256 digests via JSSubtleCrypto" $ do
       let pbkdf2Hash ::
             (ByteArrayAccess d, ByteArrayAccess s, ByteArray out) =>
             Int ->
@@ -304,15 +304,15 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
             | otherwise = do
                 crypto <- jsCrypto
                 subtle <- jsCryptoSubtle crypto
-                keyMaterial <- jsSubtleImportKeyRaw subtle inputData ImportPBKDF2 False [KeyDeriveKey]
+                keyMaterial <- jsSubtleImportKeyRaw subtle inputData JSImportPBKDF2 False [JSKeyDeriveKey]
                 key <-
                   jsSubtleDeriveKey
                     subtle
-                    (DerivePBKDF2 (PBKDF2Params SHA256 salt numIterations))
+                    (JSDerivePBKDF2 (JSPBKDF2Params JSSHA256 salt numIterations))
                     keyMaterial
-                    (DerivedHMAC SHA256 (Just (numBytes * 8)))
+                    (JSDerivedHMAC JSSHA256 (Just (numBytes * 8)))
                     True
-                    [KeySign]
+                    [JSKeySign]
                 jsSubtleExportKeyRaw subtle key
 
           toHex :: (ByteArrayAccess b) => b -> ByteString
@@ -336,16 +336,16 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
       crypto <- jsCrypto
       subtle <- jsCryptoSubtle crypto
-      bitsKey <- jsSubtleImportKeyRaw subtle ("password" :: ByteString) ImportPBKDF2 False [KeyDeriveBits]
+      bitsKey <- jsSubtleImportKeyRaw subtle ("password" :: ByteString) JSImportPBKDF2 False [JSKeyDeriveBits]
       derivedBits :: ByteString <-
         jsSubtleDeriveBits
           subtle
-          (DerivePBKDF2 (PBKDF2Params SHA256 ("salt" :: ByteString) 4096))
+          (JSDerivePBKDF2 (JSPBKDF2Params JSSHA256 ("salt" :: ByteString) 4096))
           bitsKey
           (32 * 8)
       toHex derivedBits `shouldBe` expectedRfc6070Hex
 
-      digest :: ByteString <- jsSubtleDigest subtle SHA256 ("abc" :: ByteString)
+      digest :: ByteString <- jsSubtleDigest subtle JSSHA256 ("abc" :: ByteString)
       toHex digest `shouldBe` "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 
     it "round-trips JS arrays" $ do
@@ -355,35 +355,35 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
     it "round-trips Aeson values through JS objects" $ do
       let expected = Aeson.object ["greeting" Aeson..= ("hi" :: Text)]
-      rawObject <- aesonToJSValIO expected
-      object <- fromJSVal @Object rawObject >>= shouldBeJust
-      getObjectField @Text object "greeting" `shouldReturn` Just "hi"
+      rawObject <- jsAesonToJSValIO expected
+      object <- fromJSVal @JSObject rawObject >>= shouldBeJust
+      jsGetObjectField @Text object "greeting" `shouldReturn` Just "hi"
       decoded <- jsValToAeson rawObject >>= shouldBeRight
       decoded `shouldBe` expected
 
     it "reads updated object fields across mutations" $ do
       outerObject <- jsEmptyObject
       innerObject <- jsEmptyObject
-      beforeMutation <- getObjectField @Object outerObject "nested"
+      beforeMutation <- jsGetObjectField @JSObject outerObject "nested"
       isNothing beforeMutation `shouldBe` True
-      setObjectField outerObject "nested" innerObject
-      afterMutation <- getObjectField @Object outerObject "nested"
+      jsSetObjectField outerObject "nested" innerObject
+      afterMutation <- jsGetObjectField @JSObject outerObject "nested"
       isJust afterMutation `shouldBe` True
 
-    it "reads and writes typed fields via setObjectField and getObjectField" $ do
+    it "reads and writes typed fields via jsSetObjectField and jsGetObjectField" $ do
       containerObject <- jsEmptyObject
-      setObjectField containerObject "notBytes" (5 :: Int)
-      getObjectField @ByteString containerObject "missing" `shouldReturn` Nothing
-      getObjectField @ByteString containerObject "notBytes" `shouldReturn` Nothing
+      jsSetObjectField containerObject "notBytes" (5 :: Int)
+      jsGetObjectField @ByteString containerObject "missing" `shouldReturn` Nothing
+      jsGetObjectField @ByteString containerObject "notBytes" `shouldReturn` Nothing
       let expectedBytes = BS.pack [10, 20, 30, 255]
-      setObjectField containerObject "bytes" expectedBytes
-      getObjectField @ByteString containerObject "bytes" `shouldReturn` Just expectedBytes
+      jsSetObjectField containerObject "bytes" expectedBytes
+      jsGetObjectField @ByteString containerObject "bytes" `shouldReturn` Just expectedBytes
 
   describe "ToJSVal / FromJSVal round-trips" $ do
-    prop "round-trips Text through textToJSString and jsStringToText" $
-      \(text :: Text) -> jsStringToText (textToJSString text) === text
+    prop "round-trips Text through jsTextToJSString and jsStringToText" $
+      \(text :: Text) -> jsStringToText (jsTextToJSString text) === text
     prop "round-trips JSString" $ \(text :: Text) -> ioProperty $ do
-      roundTripped <- toJSVal (textToJSString text) >>= fromJSVal @JSString
+      roundTripped <- toJSVal (jsTextToJSString text) >>= fromJSVal @JSString
       pure $ fmap jsStringToText roundTripped === Just text
     prop "round-trips Bool" $ roundTripJSVal @Bool
     prop "round-trips Int" $ roundTripJSVal @Int
@@ -406,113 +406,113 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       document <- jsDocument
       wrongValue <- toJSVal (42 :: Int)
       divElement <- jsGetElementById document "d" >>= shouldBeJust
-      formElement <- jsGetElementById document "f" >>= shouldBeJust >>= shouldBeJust . checkIfHTMLFormElement
-      inputElement <- jsGetElementById document "i" >>= shouldBeJust >>= shouldBeJust . checkIfHTMLInputElement
+      formElement <- jsGetElementById document "f" >>= shouldBeJust >>= shouldBeJust . jsCheckIfHTMLFormElement
+      inputElement <- jsGetElementById document "i" >>= shouldBeJust >>= shouldBeJust . jsCheckIfHTMLInputElement
       shouldRoundTripWrapper divElement wrongValue
       shouldRoundTripWrapper formElement wrongValue
       shouldRoundTripWrapper inputElement wrongValue
       -- Also verify cross-subtype rejection
       rawDiv <- toJSVal divElement
-      (isNothing <$> fromJSVal @HTMLFormElement rawDiv) `shouldReturn` True
-      (isNothing <$> fromJSVal @HTMLInputElement rawDiv) `shouldReturn` True
+      (isNothing <$> fromJSVal @JSHTMLFormElement rawDiv) `shouldReturn` True
+      (isNothing <$> fromJSVal @JSHTMLInputElement rawDiv) `shouldReturn` True
 
-    it "round-trips Storage, Crypto, SubtleCrypto, CryptoKey, JSUint8Array, and ReadableStream wrappers" $ do
+    it "round-trips JSStorage, JSCrypto, JSSubtleCrypto, JSCryptoKey, JSUint8Array, and JSReadableStream wrappers" $ do
       wrongValue <- toJSVal (42 :: Int)
       localStorage <- jsLocalStorage
       sessionStorage <- jsSessionStorage
       crypto <- jsCrypto
       subtle <- jsCryptoSubtle crypto
-      cryptoKey <- jsSubtleImportKeyRaw subtle ("key" :: ByteString) ImportPBKDF2 False [KeyDeriveBits]
-      uint8Array <- byteArrayToJSUint8Array ("abc" :: ByteString)
+      cryptoKey <- jsSubtleImportKeyRaw subtle ("key" :: ByteString) JSImportPBKDF2 False [JSKeyDeriveBits]
+      uint8Array <- jsByteArrayToJSUint8Array ("abc" :: ByteString)
       shouldRoundTripWrapper localStorage wrongValue
       shouldRoundTripWrapper sessionStorage wrongValue
       shouldRoundTripWrapper crypto wrongValue
       shouldRoundTripWrapper subtle wrongValue
       shouldRoundTripWrapper cryptoKey wrongValue
       shouldRoundTripWrapper uint8Array wrongValue
-      withJSStream (S.yield ("x" :: ByteString)) $ \readableStream ->
+      jsWithJSStream (S.yield ("x" :: ByteString)) $ \readableStream ->
         shouldRoundTripWrapper readableStream wrongValue
 
-    it "round-trips Event wrapper from an EventListener callback" $ do
+    it "round-trips JSEvent wrapper from a JSEventListener callback" $ do
       setBodyHTML "<button id='btn'>Click</button>"
       document <- jsDocument
       button <- jsGetElementById document "btn" >>= shouldBeJust
       capturedEvent <- newEmptyMVar
-      listener <- mkEventListener $ putMVar capturedEvent
+      listener <- jsMkEventListener $ putMVar capturedEvent
       jsHTMLElementAddEventListener button "click" listener
       _ <- dispatchEventById "btn" "click"
       event <- takeMVar capturedEvent
       wrongValue <- toJSVal (42 :: Int)
       shouldRoundTripWrapper event wrongValue
       jsHTMLElementRemoveEventListener button "click" listener
-      freeEventListener listener
+      jsFreeEventListener listener
 
-    it "round-trips File wrapper, reads metadata, and streams its contents via jsFileStream" $ do
+    it "round-trips JSFile wrapper, reads metadata, and streams its contents via jsFileStream" $ do
       let content = "hello file stream" :: ByteString
           expectedLastModified = 1_734_864_573_123 :: Int64
       rawBytes <- toJSVal content
       rawFile <- mkTestFileWithOptions rawBytes "report.json" "application/json" expectedLastModified
-      file <- fromJSVal @File rawFile >>= shouldBeJust
+      file <- fromJSVal @JSFile rawFile >>= shouldBeJust
       wrongValue <- toJSVal (42 :: Int)
       shouldRoundTripWrapper file wrongValue
       jsFileName file `shouldReturn` "report.json"
       jsFileType file `shouldReturn` "application/json"
       jsFileLastModified file `shouldReturn` expectedLastModified
       fileStream <- jsFileStream file
-      chunks <- withReadableStream fileStream (runExceptT . S.toList_) >>= shouldBeRight
+      chunks <- jsWithReadableStream fileStream (runExceptT . S.toList_) >>= shouldBeRight
       BS.concat chunks `shouldBe` content
 
   describe "Web Streams" $ do
-    it "round-trips chunks through withJSStream and withReadableStream and releases reader lock" $ do
+    it "round-trips chunks through jsWithJSStream and jsWithReadableStream and releases reader lock" $ do
       let chunks = ["chunk1-", "chunk2-", "chunk3"] :: [ByteString]
-      withJSStream (S.each chunks) $ \readableStream -> do
-        firstRead <- withReadableStream readableStream (runExceptT . S.toList_) >>= shouldBeRight
+      jsWithJSStream (S.each chunks) $ \readableStream -> do
+        firstRead <- jsWithReadableStream readableStream (runExceptT . S.toList_) >>= shouldBeRight
         BS.concat firstRead `shouldBe` "chunk1-chunk2-chunk3"
         -- Reader lock must have been released so acquiring a new reader succeeds
-        secondRead <- withReadableStream readableStream (runExceptT . S.toList_) >>= shouldBeRight
+        secondRead <- jsWithReadableStream readableStream (runExceptT . S.toList_) >>= shouldBeRight
         secondRead `shouldBe` []
 
-    prop "round-trips arbitrary ByteString chunk lists through withJSStream and withReadableStream" $
+    prop "round-trips arbitrary ByteString chunk lists through jsWithJSStream and jsWithReadableStream" $
       \(chunks :: [ByteString]) -> ioProperty $ do
-        withJSStream (S.each chunks) $ \readableStream -> do
-          result <- withReadableStream readableStream (runExceptT . S.toList_)
+        jsWithJSStream (S.each chunks) $ \readableStream -> do
+          result <- jsWithReadableStream readableStream (runExceptT . S.toList_)
           pure $ result === Right chunks
 
-    it "propagates stream errors into Left StreamError instead of throwing" $ do
+    it "propagates stream errors into Left JSStreamError instead of throwing" $ do
       let failingStream = do
             S.yield ("partial" :: ByteString)
-            lift $ throwE $ StreamError "boom"
-      withJSStream failingStream $ \readableStream -> do
-        StreamError errorMessage <- withReadableStream readableStream (runExceptT . S.toList_) >>= shouldBeLeft
+            lift $ throwE $ JSStreamError "boom"
+      jsWithJSStream failingStream $ \readableStream -> do
+        JSStreamError errorMessage <- jsWithReadableStream readableStream (runExceptT . S.toList_) >>= shouldBeLeft
         errorMessage `shouldSatisfy` T.isInfixOf "boom"
-        errorMessage `shouldSatisfy` (not . T.isInfixOf "StreamError")
+        errorMessage `shouldSatisfy` (not . T.isInfixOf "JSStreamError")
 
-    it "cancels a withJSStream cleanly" $ do
-      withJSStream (S.each (["one", "two"] :: [ByteString])) $ \readableStream -> do
+    it "cancels a jsWithJSStream cleanly" $ do
+      jsWithJSStream (S.each (["one", "two"] :: [ByteString])) $ \readableStream -> do
         jsCancelStream readableStream
-        readAfterCancel <- withReadableStream readableStream (runExceptT . S.toList_)
+        readAfterCancel <- jsWithReadableStream readableStream (runExceptT . S.toList_)
         readAfterCancel `shouldBe` Right []
 
-    it "releases the reader lock on early termination with withReadableStream" $ do
-      withJSStream (S.each (["first", "second", "third"] :: [ByteString])) $ \readableStream -> do
-        firstChunk <- withReadableStream readableStream $ \stream ->
+    it "releases the reader lock on early termination with jsWithReadableStream" $ do
+      jsWithJSStream (S.each (["first", "second", "third"] :: [ByteString])) $ \readableStream -> do
+        firstChunk <- jsWithReadableStream readableStream $ \stream ->
           runExceptT (S.toList_ $ S.take 1 stream) >>= shouldBeRight
         firstChunk `shouldBe` ["first"]
         -- Lock was released, so a second reader can consume the remaining chunks
-        remaining <- withReadableStream readableStream $ \stream ->
+        remaining <- jsWithReadableStream readableStream $ \stream ->
           runExceptT (S.toList_ stream) >>= shouldBeRight
         remaining `shouldBe` ["second", "third"]
 
-    it "releases the reader lock and cancels cleanly when an exception is thrown inside withJSStream/withReadableStream" $ do
+    it "releases the reader lock and cancels cleanly when an exception is thrown inside jsWithJSStream/jsWithReadableStream" $ do
       let action =
-            withJSStream (S.each (["one", "two"] :: [ByteString])) $ \readableStream ->
-              withReadableStream readableStream $ \_stream ->
+            jsWithJSStream (S.each (["one", "two"] :: [ByteString])) $ \readableStream ->
+              jsWithReadableStream readableStream $ \_stream ->
                 error "abort mid-stream" :: IO ()
       action `shouldThrow` anyErrorCall
 
   describe "Fetch and Response" $ do
     it "fetches text and exposes status, ok, statusText, url, and headers" $ do
-      response <- jsFetch "/api/text" defaultFetchOptions >>= shouldBeRight
+      response <- jsFetch "/api/text" jsDefaultFetchOptions >>= shouldBeRight
       jsResponseStatus response `shouldReturn` 200
       jsResponseOk response `shouldReturn` True
       jsResponseStatusText response `shouldReturn` "OK"
@@ -524,10 +524,10 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
     it "POSTs text and binary bodies with custom headers" $ do
       let textOpts =
-            defaultFetchOptions
-              { fetchMethod = "POST",
-                fetchHeaders = [("X-Custom", "from-haskell")],
-                fetchBody = Just (BodyText "echo-text")
+            jsDefaultFetchOptions
+              { jsFetchMethod = "POST",
+                jsFetchHeaders = [("X-Custom", "from-haskell")],
+                jsFetchBody = Just (JSBodyText "echo-text")
               }
       textResp <- jsFetch "/api/echo" textOpts >>= shouldBeRight
       jsResponseGetHeader textResp "X-Echo-Method" `shouldReturn` Just "POST"
@@ -536,36 +536,36 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
       let payloadBytes = BS.pack [0, 1, 2, 254, 255]
           bytesOpts =
-            defaultFetchOptions
-              { fetchMethod = "POST",
-                fetchBody = Just (BodyBytes payloadBytes)
+            jsDefaultFetchOptions
+              { jsFetchMethod = "POST",
+                jsFetchBody = Just (JSBodyBytes payloadBytes)
               }
       bytesResp <- jsFetch "/api/echo" bytesOpts >>= shouldBeRight
       jsResponseBytes bytesResp `shouldReturn` payloadBytes
 
     it "decodes JSON responses via jsResponseAeson" $ do
-      response <- jsFetch "/api/json" defaultFetchOptions >>= shouldBeRight
+      response <- jsFetch "/api/json" jsDefaultFetchOptions >>= shouldBeRight
       decoded <- jsResponseAeson @TestPayload response >>= shouldBeRight
       decoded `shouldBe` TestPayload 42 True "fetched" [Just 1, Nothing, Just 3]
 
     it "preserves non-2xx status and error body instead of throwing" $ do
-      response <- jsFetch "/api/status/404" defaultFetchOptions >>= shouldBeRight
+      response <- jsFetch "/api/status/404" jsDefaultFetchOptions >>= shouldBeRight
       jsResponseStatus response `shouldReturn` 404
       jsResponseOk response `shouldReturn` False
       jsResponseText response `shouldReturn` "missing resource body"
 
-    it "streams response body via jsResponseBody and withReadableStream" $ do
-      response <- jsFetch "/api/stream" defaultFetchOptions >>= shouldBeRight
+    it "streams response body via jsResponseBody and jsWithReadableStream" $ do
+      response <- jsFetch "/api/stream" jsDefaultFetchOptions >>= shouldBeRight
       bodyStream <- jsResponseBody response >>= shouldBeJust
-      chunks <- withReadableStream bodyStream (runExceptT . S.toList_) >>= shouldBeRight
+      chunks <- jsWithReadableStream bodyStream (runExceptT . S.toList_) >>= shouldBeRight
       BS.concat chunks `shouldBe` "part-1-part-2-part-3"
 
-    it "returns Left FetchError on network failure" $ do
-      result <- jsFetch "http://127.0.0.1:1/unreachable" defaultFetchOptions
+    it "returns Left JSFetchError on network failure" $ do
+      result <- jsFetch "http://127.0.0.1:1/unreachable" jsDefaultFetchOptions
       void $ shouldBeLeft (void result)
 
-    it "round-trips Response wrapper and rejects wrong types" $ do
-      response <- jsFetch "/api/text" defaultFetchOptions >>= shouldBeRight
+    it "round-trips JSResponse wrapper and rejects wrong types" $ do
+      response <- jsFetch "/api/text" jsDefaultFetchOptions >>= shouldBeRight
       wrongValue <- toJSVal (42 :: Int)
       shouldRoundTripWrapper response wrongValue
 
@@ -575,9 +575,9 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
     prop "round-trips Int values" $ roundTripJSON @Int
     prop "round-trips Text values" $ roundTripJSON @Text
     prop "round-trips structured JSON payloads" $ roundTripJSON @TestPayload
-    prop "round-trips structured JSON payloads through aesonToJSValIO and jsValToAeson" $
+    prop "round-trips structured JSON payloads through jsAesonToJSValIO and jsValToAeson" $
       \(payload :: TestPayload) -> ioProperty $ do
-        javascriptValue <- aesonToJSValIO payload
+        javascriptValue <- jsAesonToJSValIO payload
         decoded <- jsValToAeson @TestPayload javascriptValue
         pure $ decoded === Right payload
 
@@ -609,8 +609,8 @@ roundTripJSON ::
   a ->
   Property
 roundTripJSON value = ioProperty $ do
-  encoded <- encodeJSString value
-  decoded <- decodeJSString encoded
+  encoded <- jsEncodeJSString value
+  decoded <- jsDecodeJSString encoded
   pure $ decoded === Right value
 
 data TestPayload = TestPayload

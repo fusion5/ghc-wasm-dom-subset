@@ -1,5 +1,5 @@
 module Javascript.Imports.Internal.File
-  ( File (..),
+  ( JSFile (..),
     jsFileName,
     jsFileType,
     jsFileLastModified,
@@ -12,38 +12,38 @@ import Control.Monad ((>=>))
 import Data.Int (Int64)
 import Data.Text (Text)
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (withGetProperty)
-import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.DSL (jsWithGetProperty)
+import Javascript.Imports.Internal.Object (JSObject (..))
 import Javascript.Imports.Internal.ReadableStream
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.FFI qualified as FFI
 import Prelude
 
-newtype File = File {fileToObject :: Object}
+newtype JSFile = JSFile {jsFileToObject :: JSObject}
   deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof File"
   jsIsFile :: JSVal -> Bool
 
-instance FromJSVal File where
+instance FromJSVal JSFile where
   fromJSVal value =
     pure $
       if jsIsFile value
-        then Just $ File $ Object value
+        then Just $ JSFile $ JSObject value
         else Nothing
 
-jsFileName :: File -> IO Text
-jsFileName (File (Object file)) =
-  withGetProperty file "name" (fromJSValUnchecked >=> evaluate)
+jsFileName :: JSFile -> IO Text
+jsFileName (JSFile (JSObject file)) =
+  jsWithGetProperty file "name" (fromJSValUnchecked >=> evaluate)
 
-jsFileType :: File -> IO Text
-jsFileType (File (Object file)) =
-  withGetProperty file "type" (fromJSValUnchecked >=> evaluate)
+jsFileType :: JSFile -> IO Text
+jsFileType (JSFile (JSObject file)) =
+  jsWithGetProperty file "type" (fromJSValUnchecked >=> evaluate)
 
-jsFileLastModified :: File -> IO Int64
-jsFileLastModified (File (Object file)) =
-  round <$> withGetProperty file "lastModified" (fromJSValUnchecked @Double)
+jsFileLastModified :: JSFile -> IO Int64
+jsFileLastModified (JSFile (JSObject file)) =
+  round <$> jsWithGetProperty file "lastModified" (fromJSValUnchecked @Double)
 
-jsFileStream :: File -> IO ReadableStream
-jsFileStream (File (Object file)) =
-  ReadableStream . Object <$> FFI.callFunction file "stream" ()
+jsFileStream :: JSFile -> IO JSReadableStream
+jsFileStream (JSFile (JSObject file)) =
+  JSReadableStream . JSObject <$> FFI.callFunction file "stream" ()

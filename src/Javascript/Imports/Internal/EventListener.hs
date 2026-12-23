@@ -1,56 +1,56 @@
 module Javascript.Imports.Internal.EventListener
-  ( EventListener,
-    eventListenerCallback,
-    mkEventListener,
-    mkPreventDefaultEventListener,
-    freeEventListener,
+  ( JSEventListener,
+    jsEventListenerCallback,
+    jsMkEventListener,
+    jsMkPreventDefaultEventListener,
+    jsFreeEventListener,
   )
 where
 
 import Data.IORef (IORef, atomicModifyIORef', newIORef)
 import GHC.Wasm
-import Javascript.Imports.Internal.Event (Event (..))
-import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.Event (JSEvent (..))
+import Javascript.Imports.Internal.Object (JSObject (..))
 import Miso.DSL qualified as DSL
 import Prelude
 
-data EventListener = EventListener
-  { eventListenerCallback :: JSVal,
-    eventListenerRelease :: IO ()
+data JSEventListener = JSEventListener
+  { jsEventListenerCallback :: JSVal,
+    jsEventListenerRelease :: IO ()
   }
 
 foreign import javascript unsafe "(event) => { event.preventDefault(); ($1)(event); }"
   jsWrapPreventDefault :: JSVal -> IO JSVal
 
--- | Creates an asynchronous 'EventListener' whose Haskell handler can await
--- JavaScript Promises. Call 'freeEventListener' after removing the listener to
+-- | Creates an asynchronous 'JSEventListener' whose Haskell handler can await
+-- JavaScript Promises. Call 'jsFreeEventListener' after removing the listener to
 -- release its JSFFI callback.
-mkEventListener :: (Event -> IO ()) -> IO EventListener
-mkEventListener handler = do
-  rawWrapper <- DSL.asyncCallback1 (handler . Event . Object)
+jsMkEventListener :: (JSEvent -> IO ()) -> IO JSEventListener
+jsMkEventListener handler = do
+  rawWrapper <- DSL.asyncCallback1 (handler . JSEvent . JSObject)
   releaseRef <- newIORef (Just [rawWrapper])
   pure
-    EventListener
-      { eventListenerCallback = rawWrapper,
-        eventListenerRelease = releaseCallbacks releaseRef
+    JSEventListener
+      { jsEventListenerCallback = rawWrapper,
+        jsEventListenerRelease = releaseCallbacks releaseRef
       }
 
--- | Creates an 'EventListener' that synchronously calls @event.preventDefault()@
+-- | Creates a 'JSEventListener' that synchronously calls @event.preventDefault()@
 -- in JavaScript before invoking the asynchronous Haskell handler. Useful for
 -- form @submit@ handlers that need both @preventDefault()@ and async @fetch()@.
-mkPreventDefaultEventListener :: (Event -> IO ()) -> IO EventListener
-mkPreventDefaultEventListener handler = do
-  rawWrapper <- DSL.asyncCallback1 (handler . Event . Object)
+jsMkPreventDefaultEventListener :: (JSEvent -> IO ()) -> IO JSEventListener
+jsMkPreventDefaultEventListener handler = do
+  rawWrapper <- DSL.asyncCallback1 (handler . JSEvent . JSObject)
   wrappedCallback <- jsWrapPreventDefault rawWrapper
   releaseRef <- newIORef (Just [wrappedCallback, rawWrapper])
   pure
-    EventListener
-      { eventListenerCallback = wrappedCallback,
-        eventListenerRelease = releaseCallbacks releaseRef
+    JSEventListener
+      { jsEventListenerCallback = wrappedCallback,
+        jsEventListenerRelease = releaseCallbacks releaseRef
       }
 
-freeEventListener :: EventListener -> IO ()
-freeEventListener = eventListenerRelease
+jsFreeEventListener :: JSEventListener -> IO ()
+jsFreeEventListener = jsEventListenerRelease
 
 releaseCallbacks :: IORef (Maybe [JSVal]) -> IO ()
 releaseCallbacks releaseRef = do

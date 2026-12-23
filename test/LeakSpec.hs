@@ -21,10 +21,10 @@ import System.Mem.Weak (Weak, deRefWeak)
 import Test.Hspec
 
 getLiveJSVals :: IO Int
-getLiveJSVals = withCallGlobal "__liveJSVals" () fromJSValUnchecked
+getLiveJSVals = jsWithCallGlobal "__liveJSVals" () fromJSValUnchecked
 
 getWasmMemoryBytes :: IO Int
-getWasmMemoryBytes = withCallGlobal "__wasmMemoryBytes" () fromJSValUnchecked
+getWasmMemoryBytes = jsWithCallGlobal "__wasmMemoryBytes" () fromJSValUnchecked
 
 shouldNotLeakJSVals :: Int -> IO () -> Expectation
 shouldNotLeakJSVals iterations action = do
@@ -46,7 +46,7 @@ leakSpec = describe "Web Streams memory leaks" $ do
   it "does not leak JSVal handles across repeated stream completions, errors, and cancellations" $
     shouldNotLeakJSVals 200 runStreamLifecycleCycle
 
-  it "collects Haskell closures captured by streamToJSStream on completion, error, and cancellation" $ do
+  it "collects Haskell closures captured by jsWithJSStream on completion, error, and cancellation" $ do
     weakCompleted <- runStreamWithSentinel CompleteStream
     weakErrored <- runStreamWithSentinel ErrorStream
     weakCancelled <- runStreamWithSentinel CancelStream
@@ -81,7 +81,7 @@ leakSpec = describe "Web Streams memory leaks" $ do
     largeChunkSize = 256 * 1024
 
     runFetchCycle = do
-      res <- jsFetch "/api/text" defaultFetchOptions
+      res <- jsFetch "/api/text" jsDefaultFetchOptions
       case res of
         Left _ -> pure ()
         Right response -> do
@@ -92,15 +92,15 @@ leakSpec = describe "Web Streams memory leaks" $ do
     runSubtleCycle = do
       crypto <- jsCrypto
       subtle <- jsCryptoSubtle crypto
-      keyMaterial <- jsSubtleImportKeyRaw subtle ("password" :: ByteString) ImportPBKDF2 False [KeyDeriveKey]
+      keyMaterial <- jsSubtleImportKeyRaw subtle ("password" :: ByteString) JSImportPBKDF2 False [JSKeyDeriveKey]
       key <-
         jsSubtleDeriveKey
           subtle
-          (DerivePBKDF2 (PBKDF2Params SHA256 ("salt" :: ByteString) 16))
+          (JSDerivePBKDF2 (JSPBKDF2Params JSSHA256 ("salt" :: ByteString) 16))
           keyMaterial
-          (DerivedHMAC SHA256 (Just 256))
+          (JSDerivedHMAC JSSHA256 (Just 256))
           True
-          [KeySign]
+          [JSKeySign]
       _ :: ByteString <- jsSubtleExportKeyRaw subtle key
       pure ()
 
@@ -111,64 +111,64 @@ data StreamLifecycle
 
 runStreamLifecycleCycle :: IO ()
 runStreamLifecycleCycle = do
-  withJSStream (S.each (["a", "b"] :: [ByteString])) $ \completedStream ->
-    void $ withReadableStream completedStream (runExceptT . S.toList_)
+  jsWithJSStream (S.each (["a", "b"] :: [ByteString])) $ \completedStream ->
+    void $ jsWithReadableStream completedStream (runExceptT . S.toList_)
 
   let failingStream = do
         S.yield ("partial" :: ByteString)
-        lift $ throwE $ StreamError "boom"
-  withJSStream failingStream $ \erroredStream ->
-    void $ withReadableStream erroredStream (runExceptT . S.toList_)
+        lift $ throwE $ JSStreamError "boom"
+  jsWithJSStream failingStream $ \erroredStream ->
+    void $ jsWithReadableStream erroredStream (runExceptT . S.toList_)
 
-  withJSStream (S.each (["x", "y"] :: [ByteString])) jsCancelStream
+  jsWithJSStream (S.each (["x", "y"] :: [ByteString])) jsCancelStream
 
 -- | Allocates a fresh sentinel 'IORef', captures it inside a Haskell 'Stream',
--- runs that stream through 'withJSStream' to completion/error/cancellation,
+-- runs that stream through 'jsWithJSStream' to completion/error/cancellation,
 -- and returns only a 'Weak' pointer to the sentinel.
 --
 -- Because the strong reference to @sentinel@ goes out of scope when this
 -- function returns, a subsequent 'performMajorGC' can collect it if and only if
--- 'withJSStream' freed its JSFFI callback 'StablePtr's and dropped the
+-- 'jsWithJSStream' freed its JSFFI callback 'StablePtr's and dropped the
 -- 'Stream' closure.
 runStreamWithSentinel :: StreamLifecycle -> IO (Weak (IORef ()))
 runStreamWithSentinel lifecycle = do
   sentinel <- newIORef ()
   weakSentinel <- mkWeakIORef sentinel (pure ())
-  withJSStream (buildSentinelStream lifecycle sentinel) (finishSentinelStream lifecycle)
+  jsWithJSStream (buildSentinelStream lifecycle sentinel) (finishSentinelStream lifecycle)
   pure weakSentinel
 
 buildSentinelStream ::
   StreamLifecycle ->
   IORef () ->
-  Stream (Of ByteString) (ExceptT StreamError IO) ()
+  Stream (Of ByteString) (ExceptT JSStreamError IO) ()
 buildSentinelStream CompleteStream sentinel = do
   liftIO $ readIORef sentinel
   S.yield ("chunk" :: ByteString)
 buildSentinelStream ErrorStream sentinel = do
   liftIO $ readIORef sentinel
-  lift $ throwE $ StreamError "boom"
+  lift $ throwE $ JSStreamError "boom"
 buildSentinelStream CancelStream sentinel = do
   liftIO $ readIORef sentinel
   S.yield ("chunk1" :: ByteString)
   S.yield ("chunk2" :: ByteString)
 
-finishSentinelStream :: StreamLifecycle -> ReadableStream -> IO ()
+finishSentinelStream :: StreamLifecycle -> JSReadableStream -> IO ()
 finishSentinelStream CancelStream readableStream =
   jsCancelStream readableStream
 finishSentinelStream _otherLifecycle readableStream =
-  void $ withReadableStream readableStream (runExceptT . S.toList_)
+  void $ jsWithReadableStream readableStream (runExceptT . S.toList_)
 
 streamLargeChunk :: Int -> Word8 -> IO ()
 streamLargeChunk chunkSize byteValue =
-  withJSStream (S.yield (BS.replicate chunkSize byteValue)) $ \readableStream -> do
-    result <- withReadableStream readableStream (runExceptT . S.toList_)
+  jsWithJSStream (S.yield (BS.replicate chunkSize byteValue)) $ \readableStream -> do
+    result <- jsWithReadableStream readableStream (runExceptT . S.toList_)
     fmap (sum . map BS.length) result `shouldBe` Right chunkSize
 
 runBracketedEarlyExitSentinel :: IO (Weak (IORef ()))
 runBracketedEarlyExitSentinel = do
   sentinel <- newIORef ()
   weakSentinel <- mkWeakIORef sentinel (pure ())
-  withJSStream (buildSentinelStream CancelStream sentinel) $ \readableStream ->
-    withReadableStream readableStream $ \stream ->
+  jsWithJSStream (buildSentinelStream CancelStream sentinel) $ \readableStream ->
+    jsWithReadableStream readableStream $ \stream ->
       void $ runExceptT $ S.toList_ $ S.take 1 stream
   pure weakSentinel

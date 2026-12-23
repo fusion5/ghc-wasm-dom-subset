@@ -1,5 +1,5 @@
 module Javascript.Imports.Internal.HTMLElement
-  ( HTMLElement (..),
+  ( JSHTMLElement (..),
     jsGetElementsByClassName,
     jsHTMLElementAddEventListener,
     jsHTMLElementRemoveEventListener,
@@ -14,56 +14,56 @@ where
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (callFunction_)
+import Javascript.Imports.Internal.DSL (jsCallFunction_)
 import Javascript.Imports.Internal.EventListener
-import Javascript.Imports.Internal.HTMLCollection (HTMLCollection (..))
+import Javascript.Imports.Internal.HTMLCollection (JSHTMLCollection (..))
 import Javascript.Imports.Internal.Object
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.FFI qualified as FFI
 import Prelude
 
-newtype HTMLElement = HTMLElement {htmlElementToObject :: Object}
+newtype JSHTMLElement = JSHTMLElement {jsHTMLElementToObject :: JSObject}
   deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof HTMLElement"
   jsIsHTMLElement :: JSVal -> Bool
 
-instance FromJSVal HTMLElement where
+instance FromJSVal JSHTMLElement where
   fromJSVal value =
     pure $
       if jsIsHTMLElement value
-        then Just $ HTMLElement $ Object value
+        then Just $ JSHTMLElement $ JSObject value
         else Nothing
 
-jsGetElementsByClassName :: HTMLElement -> JSString -> IO HTMLCollection
-jsGetElementsByClassName (HTMLElement (Object element)) className =
-  HTMLCollection . Object <$> FFI.callFunction element "getElementsByClassName" [unwrapJSString className]
+jsGetElementsByClassName :: JSHTMLElement -> JSString -> IO JSHTMLCollection
+jsGetElementsByClassName (JSHTMLElement (JSObject element)) className =
+  JSHTMLCollection . JSObject <$> FFI.callFunction element "getElementsByClassName" [jsUnwrapJSString className]
 
-jsHTMLElementAddEventListener :: HTMLElement -> JSString -> EventListener -> IO ()
-jsHTMLElementAddEventListener (HTMLElement (Object element)) eventName listener =
-  callFunction_ element "addEventListener" (unwrapJSString eventName, eventListenerCallback listener)
+jsHTMLElementAddEventListener :: JSHTMLElement -> JSString -> JSEventListener -> IO ()
+jsHTMLElementAddEventListener (JSHTMLElement (JSObject element)) eventName listener =
+  jsCallFunction_ element "addEventListener" (jsUnwrapJSString eventName, jsEventListenerCallback listener)
 
-jsHTMLElementRemoveEventListener :: HTMLElement -> JSString -> EventListener -> IO ()
-jsHTMLElementRemoveEventListener (HTMLElement (Object element)) eventName listener =
-  callFunction_ element "removeEventListener" (unwrapJSString eventName, eventListenerCallback listener)
+jsHTMLElementRemoveEventListener :: JSHTMLElement -> JSString -> JSEventListener -> IO ()
+jsHTMLElementRemoveEventListener (JSHTMLElement (JSObject element)) eventName listener =
+  jsCallFunction_ element "removeEventListener" (jsUnwrapJSString eventName, jsEventListenerCallback listener)
 
 -- Returns a String or null
-jsGetHTMLElementAttribute :: HTMLElement -> JSString -> IO JSVal
-jsGetHTMLElementAttribute (HTMLElement (Object element)) attributeName =
-  FFI.callFunction element "getAttribute" [unwrapJSString attributeName]
+jsGetHTMLElementAttribute :: JSHTMLElement -> JSString -> IO JSVal
+jsGetHTMLElementAttribute (JSHTMLElement (JSObject element)) attributeName =
+  FFI.callFunction element "getAttribute" [jsUnwrapJSString attributeName]
 
-jsSetHTMLElementAttribute :: HTMLElement -> JSString -> JSString -> IO ()
-jsSetHTMLElementAttribute (HTMLElement (Object element)) attributeName value =
-  callFunction_ element "setAttribute" (unwrapJSString attributeName, unwrapJSString value)
+jsSetHTMLElementAttribute :: JSHTMLElement -> JSString -> JSString -> IO ()
+jsSetHTMLElementAttribute (JSHTMLElement (JSObject element)) attributeName value =
+  jsCallFunction_ element "setAttribute" (jsUnwrapJSString attributeName, jsUnwrapJSString value)
 
-jsRemoveHTMLElementAttribute :: HTMLElement -> JSString -> IO ()
-jsRemoveHTMLElementAttribute (HTMLElement (Object element)) attributeName =
-  callFunction_ element "removeAttribute" [unwrapJSString attributeName]
+jsRemoveHTMLElementAttribute :: JSHTMLElement -> JSString -> IO ()
+jsRemoveHTMLElementAttribute (JSHTMLElement (JSObject element)) attributeName =
+  jsCallFunction_ element "removeAttribute" [jsUnwrapJSString attributeName]
 
-jsGetHTMLElementInnerHTML :: HTMLElement -> IO Text
+jsGetHTMLElementInnerHTML :: JSHTMLElement -> IO Text
 jsGetHTMLElementInnerHTML element =
-  fromMaybe "" <$> getObjectField (htmlElementToObject element) "innerHTML"
+  fromMaybe "" <$> jsGetObjectField (jsHTMLElementToObject element) "innerHTML"
 
-jsSetHTMLElementInnerHTML :: HTMLElement -> Text -> IO ()
+jsSetHTMLElementInnerHTML :: JSHTMLElement -> Text -> IO ()
 jsSetHTMLElementInnerHTML element html =
-  setObjectField (htmlElementToObject element) "innerHTML" html
+  jsSetObjectField (jsHTMLElementToObject element) "innerHTML" html

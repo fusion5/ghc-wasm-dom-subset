@@ -1,9 +1,9 @@
 module Javascript.Imports.Internal.Response
-  ( FetchError (..),
-    FetchBody (..),
-    FetchOptions (..),
-    defaultFetchOptions,
-    Response (..),
+  ( JSFetchError (..),
+    JSFetchBody (..),
+    JSFetchOptions (..),
+    jsDefaultFetchOptions,
+    JSResponse (..),
     jsFetch,
     jsResponseStatus,
     jsResponseOk,
@@ -26,23 +26,23 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Wasm
 import Javascript.Imports.Internal.DSL
-  ( awaitStrict,
+  ( jsAwaitStrict,
     jsSetProperty,
-    withAwait,
-    withCallFunction,
-    withCallGlobal,
-    withCreate,
-    withGetProperty,
-    withGlobal,
-    withJSVal,
-    withNew,
+    jsWithAwait,
+    jsWithCallFunction,
+    jsWithCallGlobal,
+    jsWithCreate,
+    jsWithGetProperty,
+    jsWithGlobal,
+    jsWithJSVal,
+    jsWithNew,
   )
-import Javascript.Imports.Internal.JSON (decodeJSString)
-import Javascript.Imports.Internal.Object (Object (..))
-import Javascript.Imports.Internal.ReadableStream (ReadableStream)
+import Javascript.Imports.Internal.JSON (jsDecodeJSString)
+import Javascript.Imports.Internal.Object (JSObject (..))
+import Javascript.Imports.Internal.ReadableStream (JSReadableStream)
 import Javascript.Imports.Internal.Uint8Array
   ( JSUint8Array (..),
-    byteArrayToJSUint8Array,
+    jsByteArrayToJSUint8Array,
     jsUint8ArrayToByteArray,
   )
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
@@ -50,114 +50,114 @@ import Miso.FFI qualified as FFI
 import Miso.String qualified as MS
 import Prelude
 
-newtype FetchError = FetchError Text
+newtype JSFetchError = JSFetchError Text
   deriving (Show, Eq)
 
-data FetchBody
-  = BodyText Text
-  | BodyBytes ByteString
-  | BodyStream ReadableStream
-  | BodyJSVal JSVal
+data JSFetchBody
+  = JSBodyText Text
+  | JSBodyBytes ByteString
+  | JSBodyStream JSReadableStream
+  | JSBodyJSVal JSVal
 
-data FetchOptions = FetchOptions
-  { fetchMethod :: Text,
-    fetchHeaders :: [(Text, Text)],
-    fetchBody :: Maybe FetchBody
+data JSFetchOptions = JSFetchOptions
+  { jsFetchMethod :: Text,
+    jsFetchHeaders :: [(Text, Text)],
+    jsFetchBody :: Maybe JSFetchBody
   }
 
-defaultFetchOptions :: FetchOptions
-defaultFetchOptions =
-  FetchOptions
-    { fetchMethod = "GET",
-      fetchHeaders = [],
-      fetchBody = Nothing
+jsDefaultFetchOptions :: JSFetchOptions
+jsDefaultFetchOptions =
+  JSFetchOptions
+    { jsFetchMethod = "GET",
+      jsFetchHeaders = [],
+      jsFetchBody = Nothing
     }
 
-newtype Response = Response {responseToObject :: Object}
+newtype JSResponse = JSResponse {jsResponseToObject :: JSObject}
   deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof Response"
   jsIsResponse :: JSVal -> Bool
 
-instance FromJSVal Response where
+instance FromJSVal JSResponse where
   fromJSVal value =
     pure $
       if jsIsResponse value
-        then Just $ Response $ Object value
+        then Just $ JSResponse $ JSObject value
         else Nothing
 
-populateFetchInit :: FetchOptions -> JSVal -> IO ()
+populateFetchInit :: JSFetchOptions -> JSVal -> IO ()
 populateFetchInit options initObj = do
-  jsSetProperty initObj "method" (MS.ms (fetchMethod options))
-  unless (null (fetchHeaders options)) $
-    withCreate $ \headersObj -> do
-      forM_ (fetchHeaders options) $ \(key, value) ->
+  jsSetProperty initObj "method" (MS.ms (jsFetchMethod options))
+  unless (null (jsFetchHeaders options)) $
+    jsWithCreate $ \headersObj -> do
+      forM_ (jsFetchHeaders options) $ \(key, value) ->
         jsSetProperty headersObj key (MS.ms value)
       jsSetProperty initObj "headers" headersObj
-  setFetchBody initObj (fetchBody options)
+  setFetchBody initObj (jsFetchBody options)
 
-setFetchBody :: JSVal -> Maybe FetchBody -> IO ()
+setFetchBody :: JSVal -> Maybe JSFetchBody -> IO ()
 setFetchBody _ Nothing = pure ()
-setFetchBody initObj (Just (BodyText text)) =
+setFetchBody initObj (Just (JSBodyText text)) =
   jsSetProperty initObj "body" (MS.ms text)
-setFetchBody initObj (Just (BodyBytes bytes)) =
-  withJSVal (byteArrayToJSUint8Array bytes >>= toJSVal) $ \rawBytes ->
+setFetchBody initObj (Just (JSBodyBytes bytes)) =
+  jsWithJSVal (jsByteArrayToJSUint8Array bytes >>= toJSVal) $ \rawBytes ->
     jsSetProperty initObj "body" rawBytes
-setFetchBody initObj (Just (BodyStream stream)) = do
+setFetchBody initObj (Just (JSBodyStream stream)) = do
   rawStream <- toJSVal stream
   jsSetProperty initObj "body" rawStream
   jsSetProperty initObj "duplex" ("half" :: MS.MisoString)
-setFetchBody initObj (Just (BodyJSVal value)) =
+setFetchBody initObj (Just (JSBodyJSVal value)) =
   jsSetProperty initObj "body" value
 
-jsFetch :: Text -> FetchOptions -> IO (Either FetchError Response)
+jsFetch :: Text -> JSFetchOptions -> IO (Either JSFetchError JSResponse)
 jsFetch url options = do
   result <- try @JSException $
-    withCreate $ \initObj -> do
+    jsWithCreate $ \initObj -> do
       populateFetchInit options initObj
-      withCallGlobal "fetch" (MS.ms url, initObj) $ \promise ->
-        Response . Object <$> awaitStrict promise
-  pure $ first (FetchError . T.pack . show) result
+      jsWithCallGlobal "fetch" (MS.ms url, initObj) $ \promise ->
+        JSResponse . JSObject <$> jsAwaitStrict promise
+  pure $ first (JSFetchError . T.pack . show) result
 
-jsResponseStatus :: Response -> IO Int
-jsResponseStatus (Response (Object rawResponse)) =
-  withGetProperty rawResponse "status" fromJSValUnchecked
+jsResponseStatus :: JSResponse -> IO Int
+jsResponseStatus (JSResponse (JSObject rawResponse)) =
+  jsWithGetProperty rawResponse "status" fromJSValUnchecked
 
-jsResponseOk :: Response -> IO Bool
-jsResponseOk (Response (Object rawResponse)) =
-  withGetProperty rawResponse "ok" fromJSValUnchecked
+jsResponseOk :: JSResponse -> IO Bool
+jsResponseOk (JSResponse (JSObject rawResponse)) =
+  jsWithGetProperty rawResponse "ok" fromJSValUnchecked
 
-jsResponseStatusText :: Response -> IO Text
-jsResponseStatusText (Response (Object rawResponse)) =
+jsResponseStatusText :: JSResponse -> IO Text
+jsResponseStatusText (JSResponse (JSObject rawResponse)) =
   FFI.getProperty rawResponse "statusText" >>= fromJSValUnchecked
 
-jsResponseUrl :: Response -> IO Text
-jsResponseUrl (Response (Object rawResponse)) =
+jsResponseUrl :: JSResponse -> IO Text
+jsResponseUrl (JSResponse (JSObject rawResponse)) =
   FFI.getProperty rawResponse "url" >>= fromJSValUnchecked
 
-jsResponseGetHeader :: Response -> Text -> IO (Maybe Text)
-jsResponseGetHeader (Response (Object rawResponse)) headerName =
-  withGetProperty rawResponse "headers" $ \headers ->
+jsResponseGetHeader :: JSResponse -> Text -> IO (Maybe Text)
+jsResponseGetHeader (JSResponse (JSObject rawResponse)) headerName =
+  jsWithGetProperty rawResponse "headers" $ \headers ->
     FFI.callFunction headers "get" [MS.ms headerName] >>= fromJSVal
 
-jsResponseBody :: Response -> IO (Maybe ReadableStream)
-jsResponseBody (Response (Object rawResponse)) =
+jsResponseBody :: JSResponse -> IO (Maybe JSReadableStream)
+jsResponseBody (JSResponse (JSObject rawResponse)) =
   FFI.getProperty rawResponse "body" >>= fromJSVal
 
-jsResponseText :: Response -> IO Text
-jsResponseText (Response (Object rawResponse)) =
-  withCallFunction rawResponse "text" () $ \promise ->
-    awaitStrict promise >>= fromJSValUnchecked
+jsResponseText :: JSResponse -> IO Text
+jsResponseText (JSResponse (JSObject rawResponse)) =
+  jsWithCallFunction rawResponse "text" () $ \promise ->
+    jsAwaitStrict promise >>= fromJSValUnchecked
 
-jsResponseBytes :: Response -> IO ByteString
-jsResponseBytes (Response (Object rawResponse)) =
-  withCallFunction rawResponse "arrayBuffer" () $ \promise ->
-    withAwait promise $ \arrayBuffer ->
-      withGlobal "Uint8Array" $ \uint8Ctor ->
-        withNew uint8Ctor [arrayBuffer] $ \rawUint8 ->
-          jsUint8ArrayToByteArray (JSUint8Array (Object rawUint8))
+jsResponseBytes :: JSResponse -> IO ByteString
+jsResponseBytes (JSResponse (JSObject rawResponse)) =
+  jsWithCallFunction rawResponse "arrayBuffer" () $ \promise ->
+    jsWithAwait promise $ \arrayBuffer ->
+      jsWithGlobal "Uint8Array" $ \uint8Ctor ->
+        jsWithNew uint8Ctor [arrayBuffer] $ \rawUint8 ->
+          jsUint8ArrayToByteArray (JSUint8Array (JSObject rawUint8))
 
-jsResponseAeson :: (Aeson.FromJSON a) => Response -> IO (Either Text a)
-jsResponseAeson (Response (Object rawResponse)) =
-  withCallFunction rawResponse "text" () $ \promise ->
-    withAwait promise (decodeJSString . JSString)
+jsResponseAeson :: (Aeson.FromJSON a) => JSResponse -> IO (Either Text a)
+jsResponseAeson (JSResponse (JSObject rawResponse)) =
+  jsWithCallFunction rawResponse "text" () $ \promise ->
+    jsWithAwait promise (jsDecodeJSString . JSString)

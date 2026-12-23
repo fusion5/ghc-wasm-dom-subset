@@ -1,7 +1,7 @@
 {-# OPTIONS_GHC -Wno-orphans #-}
 
 module Javascript.Imports.Internal.Primitives
-  ( textToJSString,
+  ( jsTextToJSString,
     jsStringToText,
   )
 where
@@ -13,8 +13,8 @@ import GHC.Wasm
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Prelude
 
-textToJSString :: Text -> JSString
-textToJSString = toJSString . T.unpack
+jsTextToJSString :: Text -> JSString
+jsTextToJSString = toJSString . T.unpack
 
 jsStringToText :: JSString -> Text
 jsStringToText = T.pack . fromJSString

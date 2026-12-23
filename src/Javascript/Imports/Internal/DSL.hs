@@ -1,17 +1,17 @@
 module Javascript.Imports.Internal.DSL
-  ( withJSVal,
-    withGlobal,
-    withCallGlobal,
-    withGetProperty,
-    withCallFunction,
-    callFunction_,
-    withCreate,
-    withCreateWith,
-    withNew,
-    withNewEvent,
-    withToJSVal,
-    awaitStrict,
-    withAwait,
+  ( jsWithJSVal,
+    jsWithGlobal,
+    jsWithCallGlobal,
+    jsWithGetProperty,
+    jsWithCallFunction,
+    jsCallFunction_,
+    jsWithCreate,
+    jsWithCreateWith,
+    jsWithNew,
+    jsWithNewEvent,
+    jsWithToJSVal,
+    jsAwaitStrict,
+    jsWithAwait,
     jsSetProperty,
     jsNew,
   )
@@ -27,46 +27,46 @@ import Miso.FFI qualified as FFI
 import Miso.String qualified as MS
 import Prelude
 
-withJSVal :: IO JSVal -> (JSVal -> IO a) -> IO a
-withJSVal acquire = bracket acquire DSL.freeJSVal
+jsWithJSVal :: IO JSVal -> (JSVal -> IO a) -> IO a
+jsWithJSVal acquire = bracket acquire DSL.freeJSVal
 
-withGlobal :: Text -> (JSVal -> IO a) -> IO a
-withGlobal name = withJSVal (DSL.jsg (MS.ms name))
+jsWithGlobal :: Text -> (JSVal -> IO a) -> IO a
+jsWithGlobal name = jsWithJSVal (DSL.jsg (MS.ms name))
 
-withCallGlobal :: (DSL.ToArgs args) => Text -> args -> (JSVal -> IO a) -> IO a
-withCallGlobal name args = withJSVal (DSL.jsgf (MS.ms name) args)
+jsWithCallGlobal :: (DSL.ToArgs args) => Text -> args -> (JSVal -> IO a) -> IO a
+jsWithCallGlobal name args = jsWithJSVal (DSL.jsgf (MS.ms name) args)
 
-withGetProperty :: JSVal -> Text -> (JSVal -> IO a) -> IO a
-withGetProperty obj prop = withJSVal (FFI.getProperty obj (MS.ms prop))
+jsWithGetProperty :: JSVal -> Text -> (JSVal -> IO a) -> IO a
+jsWithGetProperty obj prop = jsWithJSVal (FFI.getProperty obj (MS.ms prop))
 
-withCallFunction :: (DSL.ToArgs args) => JSVal -> Text -> args -> (JSVal -> IO a) -> IO a
-withCallFunction obj method args = withJSVal (FFI.callFunction obj (MS.ms method) args)
+jsWithCallFunction :: (DSL.ToArgs args) => JSVal -> Text -> args -> (JSVal -> IO a) -> IO a
+jsWithCallFunction obj method args = jsWithJSVal (FFI.callFunction obj (MS.ms method) args)
 
-callFunction_ :: (DSL.ToArgs args) => JSVal -> Text -> args -> IO ()
-callFunction_ obj method args = withCallFunction obj method args (const (pure ()))
+jsCallFunction_ :: (DSL.ToArgs args) => JSVal -> Text -> args -> IO ()
+jsCallFunction_ obj method args = jsWithCallFunction obj method args (const (pure ()))
 
-withCreate :: (JSVal -> IO a) -> IO a
-withCreate = withJSVal (DSL.unObject <$> DSL.create)
+jsWithCreate :: (JSVal -> IO a) -> IO a
+jsWithCreate = jsWithJSVal (DSL.unObject <$> DSL.create)
 
-withCreateWith :: (ToJSVal val) => [(Text, val)] -> (JSVal -> IO a) -> IO a
-withCreateWith kvs = withJSVal (DSL.unObject <$> DSL.createWith (map (first MS.ms) kvs))
+jsWithCreateWith :: (ToJSVal val) => [(Text, val)] -> (JSVal -> IO a) -> IO a
+jsWithCreateWith kvs = jsWithJSVal (DSL.unObject <$> DSL.createWith (map (first MS.ms) kvs))
 
-withNew :: (DSL.ToObject ctor, DSL.ToArgs args) => ctor -> args -> (JSVal -> IO a) -> IO a
-withNew ctor args = withJSVal (DSL.new ctor args)
+jsWithNew :: (DSL.ToObject ctor, DSL.ToArgs args) => ctor -> args -> (JSVal -> IO a) -> IO a
+jsWithNew ctor args = jsWithJSVal (DSL.new ctor args)
 
-withNewEvent :: (DSL.ToArgs args) => args -> (JSVal -> IO a) -> IO a
-withNewEvent args = withJSVal (unwrapEvent <$> FFI.newEvent args)
+jsWithNewEvent :: (DSL.ToArgs args) => args -> (JSVal -> IO a) -> IO a
+jsWithNewEvent args = jsWithJSVal (unwrapEvent <$> FFI.newEvent args)
   where
     unwrapEvent (FFI.Event e) = e
 
-withToJSVal :: (ToJSVal val) => val -> (JSVal -> IO a) -> IO a
-withToJSVal val = withJSVal (toJSVal val)
+jsWithToJSVal :: (ToJSVal val) => val -> (JSVal -> IO a) -> IO a
+jsWithToJSVal val = jsWithJSVal (toJSVal val)
 
-awaitStrict :: JSVal -> IO JSVal
-awaitStrict promise = DSL.await promise >>= evaluate
+jsAwaitStrict :: JSVal -> IO JSVal
+jsAwaitStrict promise = DSL.await promise >>= evaluate
 
-withAwait :: JSVal -> (JSVal -> IO a) -> IO a
-withAwait promise = withJSVal (awaitStrict promise)
+jsWithAwait :: JSVal -> (JSVal -> IO a) -> IO a
+jsWithAwait promise = jsWithJSVal (jsAwaitStrict promise)
 
 jsSetProperty :: (ToJSVal val) => JSVal -> Text -> val -> IO ()
 jsSetProperty obj prop = DSL.setField obj (MS.ms prop)

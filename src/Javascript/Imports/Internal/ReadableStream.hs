@@ -1,11 +1,11 @@
 module Javascript.Imports.Internal.ReadableStream
-  ( StreamError (..),
-    ReadableStream (..),
+  ( JSStreamError (..),
+    JSReadableStream (..),
     jsCreateStream,
     jsReadableStreamReader,
     jsCancelStream,
-    withReadableStream,
-    withJSStream,
+    jsWithReadableStream,
+    jsWithJSStream,
   )
 where
 
@@ -20,17 +20,17 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Wasm
 import Javascript.Imports.Internal.DSL
-  ( callFunction_,
+  ( jsCallFunction_,
     jsNew,
-    withAwait,
-    withCallFunction,
-    withCreateWith,
-    withGetProperty,
-    withGlobal,
+    jsWithAwait,
+    jsWithCallFunction,
+    jsWithCreateWith,
+    jsWithGetProperty,
+    jsWithGlobal,
   )
-import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.Object (JSObject (..))
 import Javascript.Imports.Internal.StreamReader
-  ( StreamReader (..),
+  ( JSStreamReader (..),
     jsReaderRead,
     jsReaderReleaseLock,
   )
@@ -38,7 +38,7 @@ import Javascript.Imports.Internal.StreamReaderResult
   ( jsStreamReaderResultDone,
     jsStreamReaderResultValue,
   )
-import Javascript.Imports.Internal.Uint8Array (JSUint8Array (..), byteArrayToJSUint8Array)
+import Javascript.Imports.Internal.Uint8Array (JSUint8Array (..), jsByteArrayToJSUint8Array)
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
@@ -46,60 +46,60 @@ import Miso.String qualified as MS
 import Prelude
 import Streaming.Prelude (Of, Stream, next, yield)
 
-newtype StreamError = StreamError Text
+newtype JSStreamError = JSStreamError Text
   deriving (Show, Eq)
 
-newtype ReadableStream = ReadableStream {readableStreamToObject :: Object}
+newtype JSReadableStream = JSReadableStream {jsReadableStreamToObject :: JSObject}
   deriving (ToJSVal)
 
 foreign import javascript unsafe "$1 instanceof ReadableStream"
   jsIsReadableStream :: JSVal -> Bool
 
-instance FromJSVal ReadableStream where
+instance FromJSVal JSReadableStream where
   fromJSVal value =
     pure $
       if jsIsReadableStream value
-        then Just $ ReadableStream $ Object value
+        then Just $ JSReadableStream $ JSObject value
         else Nothing
 
-jsCreateStream :: JSVal -> JSVal -> IO ReadableStream
+jsCreateStream :: JSVal -> JSVal -> IO JSReadableStream
 jsCreateStream jsPull jsCancel =
-  withCreateWith [("pull", jsPull), ("cancel", jsCancel)] $ \underlyingSource ->
-    withGlobal "ReadableStream" $ \readableStreamCtor ->
-      ReadableStream . Object <$> jsNew readableStreamCtor [underlyingSource]
+  jsWithCreateWith [("pull", jsPull), ("cancel", jsCancel)] $ \underlyingSource ->
+    jsWithGlobal "ReadableStream" $ \readableStreamCtor ->
+      JSReadableStream . JSObject <$> jsNew readableStreamCtor [underlyingSource]
 
-jsReadableStreamReader :: ReadableStream -> IO StreamReader
-jsReadableStreamReader (ReadableStream (Object readableStream)) =
-  StreamReader . Object <$> FFI.callFunction readableStream "getReader" ()
+jsReadableStreamReader :: JSReadableStream -> IO JSStreamReader
+jsReadableStreamReader (JSReadableStream (JSObject readableStream)) =
+  JSStreamReader . JSObject <$> FFI.callFunction readableStream "getReader" ()
 
-jsCancelStream :: ReadableStream -> IO ()
-jsCancelStream (ReadableStream (Object readableStream)) =
-  withCallFunction readableStream "cancel" () $ \promise ->
-    withAwait promise (const (pure ()))
+jsCancelStream :: JSReadableStream -> IO ()
+jsCancelStream (JSReadableStream (JSObject readableStream)) =
+  jsWithCallFunction readableStream "cancel" () $ \promise ->
+    jsWithAwait promise (const (pure ()))
 
-jsCancelStreamIfUnlocked :: ReadableStream -> IO ()
-jsCancelStreamIfUnlocked readableStream@(ReadableStream (Object rawStream)) = do
-  locked <- withGetProperty rawStream "locked" fromJSValUnchecked
+jsCancelStreamIfUnlocked :: JSReadableStream -> IO ()
+jsCancelStreamIfUnlocked readableStream@(JSReadableStream (JSObject rawStream)) = do
+  locked <- jsWithGetProperty rawStream "locked" fromJSValUnchecked
   unless locked $ jsCancelStream readableStream
 
 jsEnqueue :: JSVal -> JSUint8Array -> IO ()
-jsEnqueue controller (JSUint8Array (Object chunk)) =
-  callFunction_ controller "enqueue" [chunk]
+jsEnqueue controller (JSUint8Array (JSObject chunk)) =
+  jsCallFunction_ controller "enqueue" [chunk]
 
 jsClose :: JSVal -> IO ()
 jsClose controller =
-  callFunction_ controller "close" ()
+  jsCallFunction_ controller "close" ()
 
 jsError :: JSVal -> JSVal -> IO ()
 jsError controller err =
-  callFunction_ controller "error" [err]
+  jsCallFunction_ controller "error" [err]
 
 jsNewError :: Text -> IO JSVal
 jsNewError message =
-  withGlobal "Error" $ \errorCtor ->
+  jsWithGlobal "Error" $ \errorCtor ->
     jsNew errorCtor [MS.ms message]
 
-readNextChunk :: StreamReader -> IO (Either JSException (Maybe JSVal))
+readNextChunk :: JSStreamReader -> IO (Either JSException (Maybe JSVal))
 readNextChunk reader = try @JSException $ do
   result <- jsReaderRead reader
   isDone <- jsStreamReaderResultDone result
@@ -107,15 +107,15 @@ readNextChunk reader = try @JSException $ do
     then pure Nothing
     else Just <$> jsStreamReaderResultValue result
 
--- | Acquires a reader lock on a 'ReadableStream', passes its chunks as a
+-- | Acquires a reader lock on a 'JSReadableStream', passes its chunks as a
 -- Haskell 'Stream' to the callback, and always releases the reader lock when
 -- the callback exits (including on early termination such as @S.take@ or
 -- exceptions).
-withReadableStream ::
-  ReadableStream ->
-  (Stream (Of ByteString) (ExceptT StreamError IO) () -> IO a) ->
+jsWithReadableStream ::
+  JSReadableStream ->
+  (Stream (Of ByteString) (ExceptT JSStreamError IO) () -> IO a) ->
   IO a
-withReadableStream readableStream action =
+jsWithReadableStream readableStream action =
   bracket acquireReader releaseReader (action . buildStream)
   where
     acquireReader = try @JSException $ jsReadableStreamReader readableStream
@@ -124,25 +124,25 @@ withReadableStream readableStream action =
     releaseReader (Right reader) = jsReaderReleaseLock reader
 
     buildStream (Left exception) =
-      lift $ throwE $ StreamError $ T.pack $ show exception
+      lift $ throwE $ JSStreamError $ T.pack $ show exception
     buildStream (Right reader) = readStreamChunks reader
 
     readStreamChunks reader =
       liftIO (readNextChunk reader) >>= handleReadResult reader
 
     handleReadResult _reader (Left exception) =
-      lift $ throwE $ StreamError $ T.pack $ show exception
+      lift $ throwE $ JSStreamError $ T.pack $ show exception
     handleReadResult _reader (Right Nothing) = pure ()
     handleReadResult reader (Right (Just rawValue)) =
       liftIO (fromJSVal @ByteString rawValue) >>= handleChunk reader
 
     handleChunk _reader Nothing =
-      lift $ throwE $ StreamError "ReadableStream yielded a non-Uint8Array chunk"
+      lift $ throwE $ JSStreamError "ReadableStream yielded a non-Uint8Array chunk"
     handleChunk reader (Just chunk) = do
       yield chunk
       readStreamChunks reader
 
-streamToJSStream :: Stream (Of ByteString) (ExceptT StreamError IO) () -> IO ReadableStream
+streamToJSStream :: Stream (Of ByteString) (ExceptT JSStreamError IO) () -> IO JSReadableStream
 streamToJSStream initialStream = do
   streamRef <- newIORef initialStream
   callbacksRef <- newIORef Nothing
@@ -172,30 +172,30 @@ streamToJSStream initialStream = do
       jsClose controller
         `finally` releaseStreamCallbacks streamRef callbacksRef
     handleStepResult streamRef _callbacksRef controller (Right (Right (chunk, nextStream))) = do
-      byteArrayToJSUint8Array chunk >>= jsEnqueue controller
+      jsByteArrayToJSUint8Array chunk >>= jsEnqueue controller
       writeIORef streamRef nextStream
 
     handleUnexpectedException ::
-      IORef (Stream (Of ByteString) (ExceptT StreamError IO) ()) ->
+      IORef (Stream (Of ByteString) (ExceptT JSStreamError IO) ()) ->
       IORef (Maybe [JSVal]) ->
       JSVal ->
       SomeException ->
       IO ()
     handleUnexpectedException streamRef callbacksRef controller exception =
-      (mkJSErrorValue (StreamError (T.pack (show exception))) >>= jsError controller)
+      (mkJSErrorValue (JSStreamError (T.pack (show exception))) >>= jsError controller)
         `finally` releaseStreamCallbacks streamRef callbacksRef
 
-    mkJSErrorValue :: StreamError -> IO JSVal
-    mkJSErrorValue (StreamError message) = jsNewError message
+    mkJSErrorValue :: JSStreamError -> IO JSVal
+    mkJSErrorValue (JSStreamError message) = jsNewError message
 
--- | Creates a JavaScript 'ReadableStream' from a Haskell 'Stream' and ensures
+-- | Creates a JavaScript 'JSReadableStream' from a Haskell 'Stream' and ensures
 -- it is cancelled (if not locked) when the callback exits or throws, freeing
 -- the underlying JSFFI callbacks.
-withJSStream ::
-  Stream (Of ByteString) (ExceptT StreamError IO) () ->
-  (ReadableStream -> IO a) ->
+jsWithJSStream ::
+  Stream (Of ByteString) (ExceptT JSStreamError IO) () ->
+  (JSReadableStream -> IO a) ->
   IO a
-withJSStream stream =
+jsWithJSStream stream =
   bracket (streamToJSStream stream) cancelStreamQuietly
   where
     cancelStreamQuietly readableStream =

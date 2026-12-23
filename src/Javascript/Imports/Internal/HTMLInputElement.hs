@@ -1,6 +1,6 @@
 module Javascript.Imports.Internal.HTMLInputElement
-  ( HTMLInputElement (..),
-    checkIfHTMLInputElement,
+  ( JSHTMLInputElement (..),
+    jsCheckIfHTMLInputElement,
     jsGetChecked,
     jsSetChecked,
     jsGetFiles,
@@ -9,55 +9,55 @@ where
 
 import Data.Maybe (catMaybes)
 import GHC.Wasm
-import Javascript.Imports.Internal.DSL (jsSetProperty, withGetProperty)
-import Javascript.Imports.Internal.File (File)
+import Javascript.Imports.Internal.DSL (jsSetProperty, jsWithGetProperty)
+import Javascript.Imports.Internal.File (JSFile)
 import Javascript.Imports.Internal.HTMLElement
-import Javascript.Imports.Internal.Object (Object (..))
+import Javascript.Imports.Internal.Object (JSObject (..))
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
 import Prelude
 
-newtype HTMLInputElement = HTMLInputElement {htmlInputElementToHTMLElement :: HTMLElement}
+newtype JSHTMLInputElement = JSHTMLInputElement {jsHTMLInputElementToHTMLElement :: JSHTMLElement}
   deriving (ToJSVal)
 
-instance FromJSVal HTMLInputElement where
+instance FromJSVal JSHTMLInputElement where
   fromJSVal value =
     pure $
       if jsIsHTMLInputElement value
-        then Just $ HTMLInputElement $ HTMLElement $ Object value
+        then Just $ JSHTMLInputElement $ JSHTMLElement $ JSObject value
         else Nothing
 
 foreign import javascript unsafe "$1 instanceof HTMLInputElement"
   jsIsHTMLInputElement :: JSVal -> Bool
 
-checkIfHTMLInputElement :: HTMLElement -> Maybe HTMLInputElement
-checkIfHTMLInputElement element@(HTMLElement (Object javascriptValue)) =
+jsCheckIfHTMLInputElement :: JSHTMLElement -> Maybe JSHTMLInputElement
+jsCheckIfHTMLInputElement element@(JSHTMLElement (JSObject javascriptValue)) =
   if jsIsHTMLInputElement javascriptValue
-    then Just $ HTMLInputElement element
+    then Just $ JSHTMLInputElement element
     else Nothing
 
-jsGetChecked :: HTMLInputElement -> IO Bool
-jsGetChecked (HTMLInputElement (HTMLElement (Object input))) =
-  withGetProperty input "checked" fromJSValUnchecked
+jsGetChecked :: JSHTMLInputElement -> IO Bool
+jsGetChecked (JSHTMLInputElement (JSHTMLElement (JSObject input))) =
+  jsWithGetProperty input "checked" fromJSValUnchecked
 
-jsSetChecked :: HTMLInputElement -> Bool -> IO ()
-jsSetChecked (HTMLInputElement (HTMLElement (Object input))) =
+jsSetChecked :: JSHTMLInputElement -> Bool -> IO ()
+jsSetChecked (JSHTMLInputElement (JSHTMLElement (JSObject input))) =
   jsSetProperty input "checked"
 
-jsGetFiles :: HTMLInputElement -> IO [File]
-jsGetFiles (HTMLInputElement (HTMLElement (Object input))) =
-  withGetProperty input "files" extractFiles
+jsGetFiles :: JSHTMLInputElement -> IO [JSFile]
+jsGetFiles (JSHTMLInputElement (JSHTMLElement (JSObject input))) =
+  jsWithGetProperty input "files" extractFiles
 
-extractFiles :: JSVal -> IO [File]
+extractFiles :: JSVal -> IO [JSFile]
 extractFiles fileListVal =
   isNilJSVal fileListVal >>= \case
     True -> pure []
     False -> readFileList fileListVal
 
-readFileList :: JSVal -> IO [File]
+readFileList :: JSVal -> IO [JSFile]
 readFileList fileListVal = do
-  size <- withGetProperty fileListVal "length" fromJSValUnchecked
+  size <- jsWithGetProperty fileListVal "length" fromJSValUnchecked
   rawFiles <- mapM (getFileListItem fileListVal) [0 .. size - 1]
   catMaybes <$> mapM fromJSVal rawFiles
 
