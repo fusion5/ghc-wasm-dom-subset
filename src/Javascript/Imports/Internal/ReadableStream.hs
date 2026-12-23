@@ -40,7 +40,7 @@ import Javascript.Imports.Internal.StreamReaderResult
   ( jsStreamReaderResultDone,
     jsStreamReaderResultValue,
   )
-import Javascript.Imports.Internal.Uint8Array (JSUint8Array (..), byteStringToJSUint8Array)
+import Javascript.Imports.Internal.Uint8Array (JSUint8Array (..), byteArrayToJSUint8Array)
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.DSL qualified as DSL
 import Miso.FFI qualified as FFI
@@ -206,7 +206,7 @@ streamToJSStream initialStream = do
       jsClose controller
         `finally` releaseStreamCallbacks streamRef callbacksRef
     handleStepResult streamRef _callbacksRef controller (Right (Right (chunk, nextStream))) = do
-      byteStringToJSUint8Array chunk >>= jsEnqueue controller
+      byteArrayToJSUint8Array chunk >>= jsEnqueue controller
       writeIORef streamRef nextStream
 
     handleUnexpectedException ::

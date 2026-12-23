@@ -4,8 +4,6 @@ module Javascript.Imports.Internal.Uint8Array
   ( JSUint8Array (..),
     byteArrayToJSUint8Array,
     jsUint8ArrayToByteArray,
-    byteStringToJSUint8Array,
-    jsUint8ArrayToByteString,
   )
 where
 
@@ -26,10 +24,10 @@ instance FromJSVal JSUint8Array where
   fromJSVal = pure . checkIfUint8Array
 
 instance ToJSVal ByteString where
-  toJSVal bytes = byteStringToJSUint8Array bytes >>= toJSVal
+  toJSVal bytes = byteArrayToJSUint8Array bytes >>= toJSVal
 
 instance FromJSVal ByteString where
-  fromJSVal value = traverse jsUint8ArrayToByteString (checkIfUint8Array value)
+  fromJSVal value = traverse jsUint8ArrayToByteArray (checkIfUint8Array value)
 
 jsUint8ArrayLength :: JSUint8Array -> IO Int
 jsUint8ArrayLength (JSUint8Array (Object arr)) =
@@ -61,9 +59,3 @@ byteArrayToJSUint8Array :: (BA.ByteArrayAccess a) => a -> IO JSUint8Array
 byteArrayToJSUint8Array bytes =
   BA.withByteArray bytes $ \bufferPointer ->
     jsCopyRTSToUint8Array bufferPointer (BA.length bytes)
-
-jsUint8ArrayToByteString :: JSUint8Array -> IO ByteString
-jsUint8ArrayToByteString = jsUint8ArrayToByteArray
-
-byteStringToJSUint8Array :: ByteString -> IO JSUint8Array
-byteStringToJSUint8Array = byteArrayToJSUint8Array

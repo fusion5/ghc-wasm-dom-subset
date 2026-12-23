@@ -42,8 +42,8 @@ import Javascript.Imports.Internal.Object (Object (..))
 import Javascript.Imports.Internal.ReadableStream (ReadableStream)
 import Javascript.Imports.Internal.Uint8Array
   ( JSUint8Array (..),
-    byteStringToJSUint8Array,
-    jsUint8ArrayToByteString,
+    byteArrayToJSUint8Array,
+    jsUint8ArrayToByteArray,
   )
 import Miso.DSL (FromJSVal (..), ToJSVal (..))
 import Miso.FFI qualified as FFI
@@ -101,7 +101,7 @@ setFetchBody _ Nothing = pure ()
 setFetchBody initObj (Just (BodyText text)) =
   jsSetProperty initObj "body" (MS.ms text)
 setFetchBody initObj (Just (BodyBytes bytes)) =
-  withJSVal (byteStringToJSUint8Array bytes >>= toJSVal) $ \rawBytes ->
+  withJSVal (byteArrayToJSUint8Array bytes >>= toJSVal) $ \rawBytes ->
     jsSetProperty initObj "body" rawBytes
 setFetchBody initObj (Just (BodyStream stream)) = do
   rawStream <- toJSVal stream
@@ -155,7 +155,7 @@ jsResponseBytes (Response (Object rawResponse)) =
     withAwait promise $ \arrayBuffer ->
       withGlobal "Uint8Array" $ \uint8Ctor ->
         withNew uint8Ctor [arrayBuffer] $ \rawUint8 ->
-          jsUint8ArrayToByteString (JSUint8Array (Object rawUint8))
+          jsUint8ArrayToByteArray (JSUint8Array (Object rawUint8))
 
 jsResponseAeson :: (Aeson.FromJSON a) => Response -> IO (Either Text a)
 jsResponseAeson (Response (Object rawResponse)) =

@@ -23,8 +23,6 @@ module Javascript.Imports
     JSUint8Array (..),
     byteArrayToJSUint8Array,
     jsUint8ArrayToByteArray,
-    byteStringToJSUint8Array,
-    jsUint8ArrayToByteString,
 
     -- * DOM
     Document,

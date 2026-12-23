@@ -268,9 +268,9 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
 
   describe "Binary, Crypto, Arrays, and JSON" $ do
     prop "round-trips arbitrary ByteStrings through JSUint8Array" $
-      \bytes -> ioProperty $ do
-        uint8Array <- byteStringToJSUint8Array bytes
-        roundTripped <- jsUint8ArrayToByteString uint8Array
+      \(bytes :: ByteString) -> ioProperty $ do
+        uint8Array <- byteArrayToJSUint8Array bytes
+        roundTripped <- jsUint8ArrayToByteArray uint8Array
         pure $ roundTripped === bytes
 
     it "generates random bytes of requested length" $ do
@@ -423,7 +423,7 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
       crypto <- jsCrypto
       subtle <- jsCryptoSubtle crypto
       cryptoKey <- jsSubtleImportKeyRaw subtle ("key" :: ByteString) ImportPBKDF2 False [KeyDeriveBits]
-      uint8Array <- byteStringToJSUint8Array "abc"
+      uint8Array <- byteArrayToJSUint8Array ("abc" :: ByteString)
       readableStream <- streamToJSStream (S.yield ("x" :: ByteString))
       shouldRoundTripWrapper localStorage wrongValue
       shouldRoundTripWrapper sessionStorage wrongValue
