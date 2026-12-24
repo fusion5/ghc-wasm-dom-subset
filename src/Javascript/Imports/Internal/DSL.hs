@@ -36,13 +36,12 @@ import Javascript.Imports.Internal.Primitives
   )
 import Prelude
 
--- | Acquires a 'JSVal', runs the action, and frees the handle afterwards.
---
--- The action must not return anything that still references the handle
--- lazily. All 'JSMarshal' instances guarantee this by reading the JS value
--- strictly in 'IO'.
+-- | Acquires a 'JSVal', runs the action, forces the result to WHNF (so any
+-- @foreign import javascript safe@ Promise settles before cleanup), and frees
+-- the handle afterwards.
 jsWithJSVal :: IO JSVal -> (JSVal -> IO a) -> IO a
-jsWithJSVal acquire = bracket acquire freeJSVal
+jsWithJSVal acquire action =
+  bracket acquire freeJSVal (\value -> action value >>= evaluate)
 
 pushMarshaled :: (JSMarshal a) => JSVal -> a -> IO ()
 pushMarshaled arr x = jsWithJSVal (jsToJSVal x) (jsPushArray arr)

@@ -9,7 +9,7 @@ module Javascript.Imports.Internal.ReadableStream
   )
 where
 
-import Control.Exception (SomeException, bracket, catch, finally, try)
+import Control.Exception (SomeException, bracket, catch, evaluate, finally, try)
 import Control.Monad (unless)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Class (lift)
@@ -43,8 +43,8 @@ import Javascript.Imports.Internal.StreamReaderResult
     jsStreamReaderResultValue,
   )
 import Javascript.Imports.Internal.Uint8Array (JSUint8Array (..), jsByteArrayToJSUint8Array)
-import Prelude
 import Streaming.Prelude (Of, Stream, next, yield)
+import Prelude
 
 newtype JSStreamError = JSStreamError Text
   deriving (Show, Eq)
@@ -112,7 +112,7 @@ jsWithReadableStream ::
   (Stream (Of ByteString) (ExceptT JSStreamError IO) () -> IO a) ->
   IO a
 jsWithReadableStream readableStream action =
-  bracket acquireReader releaseReader (action . buildStream)
+  bracket acquireReader releaseReader (\readerResult -> action (buildStream readerResult) >>= evaluate)
   where
     acquireReader = try @JSException $ jsReadableStreamReader readableStream
 
@@ -120,14 +120,14 @@ jsWithReadableStream readableStream action =
     releaseReader (Right reader) = jsReaderReleaseLock reader
 
     buildStream (Left exception) =
-      lift $ throwE $ JSStreamError $ T.pack $ show exception
+      lift $ throwE $ JSStreamError $ "buildStream: " <> T.pack (show exception)
     buildStream (Right reader) = readStreamChunks reader
 
     readStreamChunks reader =
       liftIO (readNextChunk reader) >>= handleReadResult reader
 
     handleReadResult _reader (Left exception) =
-      lift $ throwE $ JSStreamError $ T.pack $ show exception
+      lift $ throwE $ JSStreamError $ "handleReadResult: " <> T.pack (show exception)
     handleReadResult _reader (Right Nothing) = pure ()
     handleReadResult reader (Right (Just rawValue)) =
       liftIO (jsWithJSVal (pure rawValue) (jsFromJSVal @ByteString)) >>= handleChunk reader
@@ -178,7 +178,10 @@ streamToJSStream initialStream = do
       SomeException ->
       IO ()
     handleUnexpectedException streamRef callbacksRef controller exception =
-      (mkJSErrorValue (JSStreamError (T.pack (show exception))) >>= jsError controller)
+      ( mkJSErrorValue
+          (JSStreamError ("handleUnexpectedException" <> T.pack (show exception)))
+          >>= jsError controller
+      )
         `finally` releaseStreamCallbacks streamRef callbacksRef
 
     mkJSErrorValue :: JSStreamError -> IO JSVal
@@ -191,8 +194,8 @@ jsWithJSStream ::
   Stream (Of ByteString) (ExceptT JSStreamError IO) () ->
   (JSReadableStream -> IO a) ->
   IO a
-jsWithJSStream stream =
-  bracket (streamToJSStream stream) cancelStreamQuietly
+jsWithJSStream stream action =
+  bracket (streamToJSStream stream) cancelStreamQuietly (\readableStream -> action readableStream >>= evaluate)
   where
     cancelStreamQuietly readableStream =
       jsCancelStreamIfUnlocked readableStream `catch` ignoreJSException

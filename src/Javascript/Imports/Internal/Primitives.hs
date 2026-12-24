@@ -19,7 +19,7 @@ module Javascript.Imports.Internal.Primitives
   )
 where
 
-import Control.Exception (bracket)
+import Control.Exception (bracket, evaluate)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Internal qualified as BSI
@@ -55,7 +55,8 @@ class JSMarshal a where
       Nothing -> error "jsFromJSValUnchecked: failed to marshal JSVal"
 
 withTempJSVal :: IO JSVal -> (JSVal -> IO a) -> IO a
-withTempJSVal acquire = bracket acquire freeJSVal
+withTempJSVal acquire action =
+  bracket acquire freeJSVal (\value -> action value >>= evaluate)
 
 -- | Allocates a fresh 'JSVal' handle referencing the same underlying JS value.
 foreign import javascript unsafe "$1"

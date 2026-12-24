@@ -33,6 +33,12 @@ import TestUtils (shouldBeJust, shouldBeLeft, shouldBeRight)
 
 -- Test-only DOM fixture helpers
 
+foreign import javascript unsafe "new ReadableStream({ start(c) { c.enqueue(new Uint8Array([1, 2, 3])); c.enqueue(new Uint8Array([4, 5])); c.close(); } })"
+  newTestJSStream :: IO JSReadableStream
+
+foreign import javascript safe "await new Response($1).blob();"
+  consumeStreamAsBlob :: JSReadableStream -> IO ()
+
 setBodyHTML :: JSString -> IO ()
 setBodyHTML html =
   jsWithGlobal "document" $ \document ->
@@ -510,18 +516,14 @@ spec = before_ (setBodyHTML "" >> clearStorage) $ do
                 error "abort mid-stream" :: IO ()
       action `shouldThrow` anyErrorCall
 
-    it "transforms and consumes a stream through nested jsWithReadableStream and jsWithJSStream" $ do
-      let inputChunks = ["hello ", "world"] :: [ByteString]
-          transformStream = S.map (BS.map (+ 1))
-      jsWithJSStream (S.each inputChunks) $ \jsReader -> do
-        outputChunks <-
-          jsWithReadableStream jsReader $ \inStream ->
-            jsWithJSStream (transformStream inStream) $ \outStream ->
-              jsWithReadableStream outStream (runExceptT . S.toList_) >>= shouldBeRight
-        BS.concat outputChunks `shouldBe` BS.map (+ 1) "hello world"
-        -- Reader lock on jsReader must be released after the nested pipeline exits
-        remaining <- jsWithReadableStream jsReader (runExceptT . S.toList_) >>= shouldBeRight
-        remaining `shouldBe` []
+    it "transforms a JS ReadableStream through jsWithReadableStream and jsWithJSStream and consumes it via Response.blob()" $ do
+      jsReader <- newTestJSStream
+      jsWithReadableStream jsReader $ \inStream ->
+        jsWithJSStream (S.map (BS.map (+ 1)) inStream) $ \outStream ->
+          consumeStreamAsBlob outStream
+      -- Reader lock on jsReader must be released (and stream drained) after the nested pipeline exits
+      remaining <- jsWithReadableStream jsReader (runExceptT . S.toList_) >>= shouldBeRight
+      remaining `shouldBe` []
 
   describe "Fetch and Response" $ do
     it "fetches text and exposes status, ok, statusText, url, and headers" $ do
